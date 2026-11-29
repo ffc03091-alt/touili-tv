@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: touili-tv
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /
+    envVars:
+      - key: TOUILI_HOST
+        value: 0.0.0.0
+      - key: PORT
+        value: 8080
