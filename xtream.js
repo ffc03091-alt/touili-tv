@@ -126,12 +126,17 @@ function xtHideIntro() {
   if (el) el.hidden = true;
 }
 
-/* الوكيل على نفس-origin يحل CORS و HTTPS→HTTP على الرابط العام والمحلي. */
+/* الوكيل يحل CORS و HTTPS→HTTP. GitHub Pages ثابت (بلا /xt/p) → نستعمل
+   وكيل الـ Worker الدائم، الذي يسمح بـ CORS. المواقع الأخرى تستعمل نفس-origin. */
+const XT_REMOTE_PROXY = 'https://touili-tv-909018.touili-tv-2026.workers.dev/xt/p';
 function xtUseProxy() {
   return location.protocol === 'http:' || location.protocol === 'https:';
 }
+function xtProxyBase() {
+  return location.hostname === 'ffc03091-alt.github.io' ? XT_REMOTE_PROXY : '/xt/p';
+}
 function xtFetchUrl(raw) {
-  return xtUseProxy() ? `/xt/p?u=${encodeURIComponent(raw)}` : raw;
+  return xtUseProxy() ? `${xtProxyBase()}?u=${encodeURIComponent(raw)}` : raw;
 }
 
 function xtStreamUrl(id) {
