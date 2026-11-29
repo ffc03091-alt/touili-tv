@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#07040f">
+  <title>Touili.TV — كل القنوات في مكان واحد</title>
+  <meta name="description" content="Touili.TV — تجربة IPTV فاخرة لشاشات أندرويد تي في.">
+  <link rel="icon" href="assets/logo.png" type="image/png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+  <!-- رمز العلامة: تلفاز بداخله زر تشغيل -->
+  <svg class="svg-defs" aria-hidden="true">
+    <symbol id="tv-logo" viewBox="0 0 64 64">
+      <defs>
+        <linearGradient id="lg" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stop-color="#c084fc"/>
+          <stop offset="1" stop-color="#7c3aed"/>
+        </linearGradient>
+      </defs>
+      <rect x="4" y="10" width="56" height="40" rx="10" fill="url(#lg)"/>
+      <rect x="9" y="15" width="46" height="30" rx="6" fill="#0b0616"/>
+      <path d="M26 22 L42 30 L26 38 Z" fill="#e9d5ff"/>
+      <path d="M22 52 h20" stroke="#a855f7" stroke-width="4" stroke-linecap="round"/>
+    </symbol>
+  </svg>
+
+  <!-- ===================== شاشة التحميل ===================== -->
+  <div class="loading-screen" id="loading-screen">
+    <div class="loading-inner">
+      <div class="loading-logo">
+        <img src="assets/logo.png" alt="">
+      </div>
+      <div class="loading-ring"><i></i></div>
+      <h1>Touili<em>.TV</em></h1>
+      <p>جاري تحميل القنوات…</p>
+    </div>
+  </div>
+
+  <div class="app-shell" id="app-shell">
+
+    <!-- ===================== القائمة الجانبية ===================== -->
+    <aside class="sidebar">
+      <div class="brand">
+        <svg class="brand-icon"><use href="#tv-logo"></use></svg>
+        <div class="brand-text">Touili<em>.TV</em><small>IPTV PREMIUM</small></div>
+      </div>
+
+      <nav class="side-nav" id="side-nav">
+        <button class="side-item active" data-view="home" data-nav><span class="si">⌂</span>الرئيسية</button>
+        <button class="side-item" data-view="channels" data-nav><span class="si">▦</span>جميع القنوات</button>
+        <button class="side-item" data-view="favorites" data-nav><span class="si">♥</span>المفضلة</button>
+        <button class="side-item" data-view="recent" data-nav><span class="si">◷</span>آخر المشاهدة</button>
+        <button class="side-item" data-view="xtream" data-nav><span class="si">▤</span>قنواتي Xtream</button>
+        <div class="side-sep"></div>
+        <button class="side-item" data-view="settings" data-nav><span class="si">⚙</span>الإعدادات</button>
+        <button class="side-item" data-view="about" data-nav><span class="si">ⓘ</span>حول التطبيق</button>
+      </nav>
+
+      <div class="side-foot">
+        <span class="online-dot"></span>
+        <span id="side-count">10 قنوات متاحة</span>
+        <small>v1.0 · Android TV</small>
+      </div>
+    </aside>
+
+    <!-- ===================== المحتوى الرئيسي ===================== -->
+    <main class="main">
+
+      <header class="topbar">
+        <div class="page-title">
+          <span id="crumb">الرئيسية</span>
+          <small id="crumb-sub">كل القنوات في مكان واحد</small>
+        </div>
+        <div class="top-actions">
+          <span class="live-pill"><i></i><b id="live-count">10</b> مباشر</span>
+          <button class="icon-btn code-btn" id="btn-code" data-nav title="رمز IPTV">#</button>
+          <button class="icon-btn" id="btn-search" data-nav title="بحث">⌕</button>
+          <button class="icon-btn" id="btn-refresh" data-nav title="تحديث">⟳</button>
+          <button class="icon-btn" id="btn-settings" data-nav title="الإعدادات">⚙</button>
+          <div class="clock"><b id="clock-time">--:--</b><small id="clock-date">—</small></div>
+        </div>
+      </header>
+
+      <!-- ---------- الرئيسية ---------- -->
+      <section class="screen" id="screen-home">
+        <div class="hero slide-0" id="hero">
+          <div class="hero-shade"></div>
+          <div class="hero-content">
+            <span class="kicker">Touili.TV · مباشر الآن</span>
+            <h2 id="hero-title">ملعب الليلة</h2>
+            <p id="hero-desc">كل القنوات في مكان واحد</p>
+            <div class="hero-actions">
+              <button class="btn-primary" id="hero-play" data-nav>▶ شاهد الآن</button>
+              <button class="btn-ghost" id="hero-more" data-nav>تصفح القنوات</button>
+            </div>
+            <div class="hero-dots" id="hero-dots"><i class="on"></i><i></i><i></i></div>
+          </div>
+        </div>
+
+        <div class="sect">
+          <div class="sect-head"><h3>الفئات</h3><button class="link" data-view="channels" data-nav>عرض الكل ←</button></div>
+          <div class="cat-grid" id="home-cats"></div>
+        </div>
+
+        <div class="sect">
+          <div class="sect-head"><h3>أشهر القنوات</h3><button class="link" data-view="channels" data-nav>كل القنوات ←</button></div>
+          <div class="channel-row" id="popular-row"></div>
+        </div>
+      </section>
+
+      <!-- ---------- جميع القنوات ---------- -->
+      <section class="screen" id="screen-channels" hidden>
+        <div class="channels-layout">
+          <aside class="cat-rail" id="channel-cats"></aside>
+          <div class="channels-main">
+            <div class="sect-head">
+              <h3 id="channels-title">جميع القنوات</h3>
+              <span class="count-note" id="channels-count">0 قناة</span>
+            </div>
+            <div class="channel-grid" id="channel-grid"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ---------- المفضلة ---------- -->
+      <section class="screen" id="screen-favorites" hidden>
+        <div class="sect-head"><h3>المفضلة</h3><span class="count-note" id="fav-count">0 قناة</span></div>
+        <div class="channel-grid" id="favorites-grid"></div>
+      </section>
+
+      <!-- ---------- آخر المشاهدة ---------- -->
+      <section class="screen" id="screen-recent" hidden>
+        <div class="sect-head"><h3>آخر المشاهدة</h3><button class="link" id="clear-recent" data-nav>مسح السجل</button></div>
+        <div class="channel-grid" id="recent-grid"></div>
+      </section>
+
+      <!-- ---------- المشغل ---------- -->
+      <section class="screen" id="screen-player" hidden>
+        <div class="player-layout">
+          <div class="player-stage">
+            <video id="player-video" playsinline preload="auto"></video>
+            <div class="player-glow"></div>
+            <div class="player-loading" id="player-loading" hidden><i></i><span>جاري تحميل البث…</span></div>
+            <div class="player-top">
+              <span class="player-logo" id="player-logo">DW</span>
+              <div>
+                <b id="player-channel">—</b>
+                <small id="player-program">—</small>
+              </div>
+              <span class="onair">● مباشر</span>
+            </div>
+            <div class="player-error" id="stage-error" hidden>
+              <b>تعذّر تشغيل البث حالياً</b>
+              <span>جرّب قناة أخرى أو عُد بعد لحظات.</span>
+            </div>
+            <div class="player-controls">
+              <div class="pc-progress"><i id="stage-progress-bar"></i></div>
+              <div class="pc-row">
+                <button class="pc-btn" id="ctrl-play" data-nav title="تشغيل / إيقاف">▶</button>
+                <button class="pc-btn" id="ctrl-mute" data-nav title="الصوت">🔊</button>
+                <button class="pc-btn wide" id="ctrl-audio" data-nav title="الصوت">♫ الصوت</button>
+                <button class="pc-btn wide" id="ctrl-sub" data-nav title="الترجمة">CC الترجمة</button>
+                <span class="pc-spacer"></span>
+                <button class="pc-btn" id="ctrl-reload" data-nav title="إعادة تحميل البث">⟳</button>
+                <button class="pc-btn" id="ctrl-full" data-nav title="ملء الشاشة">⛶</button>
+              </div>
+            </div>
+          </div>
+          <aside class="player-side">
+            <div class="sect-head"><h3>قنوات سريعة</h3></div>
+            <div class="quick-list" id="player-queue"></div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- ---------- البحث ---------- -->
+      <section class="screen" id="screen-search" hidden>
+        <div class="search-box">
+          <span>⌕</span>
+          <input id="search-input" type="search" placeholder="ابحث عن قناة أو لغة أو برنامج…" autocomplete="off">
+        </div>
+        <p class="muted" id="results-count">اكتب للبحث…</p>
+        <div class="channel-grid" id="results"></div>
+      </section>
+
+      <!-- ---------- Xtream ---------- -->
+      <section class="screen" id="screen-xtream" hidden>
+        <div class="sect-head"><h3>قنواتي Xtream</h3><span class="count-note">3 خطوط جاهزة + حسابك</span></div>
+        <p class="xt-warning" id="xt-warning" hidden>يعمل Xtream عبر http(s) فقط — استخدم الرابط العام أو الخادم المحلي.</p>
+        <div class="xt-form">
+          <label>الخادم / URL<input id="xt-url" type="text" placeholder="http://provider.com:80" autocomplete="off" spellcheck="false"></label>
+          <label>اسم المستخدم<input id="xt-user" type="text" placeholder="username" autocomplete="off" spellcheck="false"></label>
+          <label>كلمة المرور<input id="xt-pass" type="password" placeholder="••••••••" autocomplete="off"></label>
+          <label>الصيغة<select id="xt-format"><option value="m3u8">M3U8 (موصى به)</option><option value="ts">TS</option></select></label>
+          <div class="xt-actions">
+            <button class="btn-primary" id="xt-connect" data-nav>اتصال</button>
+            <button class="btn-ghost" id="xt-clear" data-nav>مسح</button>
+          </div>
+        </div>
+        <div class="xt-codes-wrap"><span>رموز سريعة</span><div class="code-grid" id="xt-codes"></div><button class="link" id="xt-open-code" data-nav>أدخل رمزاً ←</button></div>
+        <p class="xt-status" id="xt-status">لا يوجد حساب متصل.</p>
+        <div class="xt-tools">
+          <input id="xt-filter" type="search" placeholder="تصفية آلاف القنوات…" autocomplete="off">
+          <span id="xt-count">0 قناة</span>
+        </div>
+        <div class="xt-list" id="xt-channels"></div>
+      </section>
+
+      <!-- ---------- الإعدادات ---------- -->
+      <section class="screen" id="screen-settings" hidden>
+        <div class="settings-grid">
+          <div class="set-card">
+            <h4>جودة البث</h4>
+            <p>اختر الجودة المناسبة لشبكتك.</p>
+            <select id="set-quality" data-nav>
+              <option value="auto">تلقائي (موصى به)</option>
+              <option value="high">عالية · 1080p</option>
+              <option value="medium">متوسطة · 720p</option>
+              <option value="low">منخفضة · 480p</option>
+            </select>
+          </div>
+          <div class="set-card">
+            <h4>اللغة</h4>
+            <p>لغة واجهة التطبيق.</p>
+            <select id="set-lang" data-nav>
+              <option value="ar">العربية</option>
+              <option value="fr">Français</option>
+              <option value="en">English</option>
+            </select>
+          </div>
+          <div class="set-card">
+            <h4>المظهر</h4>
+            <p>تأثيرات الواجهة.</p>
+            <select id="set-theme" data-nav>
+              <option value="violet">بنفسجي فاخر</option>
+              <option value="dark">داكن هادئ</option>
+            </select>
+          </div>
+          <div class="set-card">
+            <h4>المعلومات</h4>
+            <p class="net-line">الشبكة: <b id="net-type">—</b></p>
+            <p class="net-line">الاتصال: <b id="net-online">—</b></p>
+            <p class="net-line">الإصدار: <b>1.0</b></p>
+          </div>
+          <div class="set-card danger">
+            <h4>إعادة الضبط</h4>
+            <p>يحذف المفضلة وسجل المشاهدة والإعدادات المحلية.</p>
+            <button class="btn-danger" id="reset-settings" data-nav>إعادة ضبط الإعدادات</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ---------- حول التطبيق ---------- -->
+      <section class="screen" id="screen-about" hidden>
+        <div class="about-card">
+          <img class="about-logo-img" src="assets/logo.png" alt="Touili.TV">
+          <h2>Touili.TV</h2>
+          <p class="about-slogan">كل القنوات في مكان واحد</p>
+          <p>تجربة IPTV مصمّمة خصيصاً لشاشات أندرويد تي في والتلفزيونات الكبيرة. واجهة عربية أنيقة، تنقّل سهل بالريموت، وبث مباشر مستقر.</p>
+          <div class="about-stats">
+            <div><b id="about-channels">10</b><span>قنوات</span></div>
+            <div><b>6</b><span>فئات</span></div>
+            <div><b>16:9</b><span>شاشة TV</span></div>
+          </div>
+          <div class="about-links">
+            <a class="btn-ghost" href="TOUILI.TV-debug.apk" download data-nav>📥 تحميل APK</a>
+            <button class="btn-primary" data-view="home" data-nav>العودة للرئيسية</button>
+          </div>
+          <small>الإصدار 1.0 · بواسطة Touili.TV</small>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <!-- ===================== شاشة رمز IPTV ===================== -->
+  <div class="intro-overlay" id="intro" hidden>
+    <div class="intro-card">
+      <div class="intro-brand"><img class="intro-logo" src="assets/logo.png" alt=""> Touili<em>.TV</em></div>
+      <h2>رمز IPTV</h2>
+      <p>أدخل الرمز المكوّن من 6 أرقام (يُفعّل تلقائياً) أو اختر أحد الاختصارات.</p>
+      <form class="intro-form" id="intro-form">
+        <input id="intro-code" type="text" inputmode="numeric" maxlength="6" placeholder="123456" autocomplete="off" spellcheck="false" data-nav>
+        <button class="btn-primary" type="submit" data-nav>دخول</button>
+      </form>
+      <div class="code-grid" id="intro-codes"></div>
+      <button class="intro-skip" id="intro-skip" type="button" data-nav>تصفح القنوات العامة</button>
+      <p class="intro-note" id="intro-note"></p>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="vendor/hls.min.js"></script>
+  <script src="data.js"></script>
+  <script src="codes.js"></script>
+  <script src="xtream.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
