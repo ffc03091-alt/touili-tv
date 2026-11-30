@@ -187,25 +187,39 @@ function normName(s) {
 function workingUrlFor(ch) {
   if (!ch) return '';
   if (ch.embedded || beinIsWorkingLine() || !isBein(ch)) return ch.url || '';
-  const key = normName(ch.name);
-  const hit = beinLibrary().find((b) => {
-    const bk = normName(b.name);
-    return bk === key || (key.length > 8 && (bk.includes(key) || key.includes(bk)));
-  });
-  return (hit || beinLibrary().find((b) => b.id === 'bein-558210') || {}).url || ch.url || '';
+  const key = beinBaseName(ch.name);
+  const rank = { HD: 0, SD: 1, '4K': 2 };
+  const hits = key ? beinLibrary().filter((b) => beinBaseName(b.name) === key) : [];
+  hits.sort((a, b) => rank[beinQuality(a)] - rank[beinQuality(b)]);
+  const hit = hits[0] || (key.length > 8 && beinLibrary().find((b) => beinBaseName(b.name).includes(key)))
+    || beinLibrary().find((b) => b.id === 'bein-558210');
+  return (hit || {}).url || ch.url || '';
 }
-/* الملاذ الأخير: قناة beIN مؤكدة تشتغل دائماً بدل رسالة خطأ (3 محاولات متتالية). */
+function beinBaseName(name) {
+  return normName(name)
+    .replace(/beinsports/g, 'bein sports')
+    .replace(/\b(4k|uhd|2160|fhd|hd|sd|1080)\b/g, ' ')
+    .replace(/\b(ar|en|fr)\b/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+/* الملاذ الأخير: نفس القناة بجودة HD/SD إن وُجدت، وإلا قناة beIN مؤكدة (3 محاولات). */
 function fallbackToWorking(reason) {
   if (!state.current || (state.fallbackCount || 0) >= 3) return false;
   const lib = beinLibrary();
   if (!lib.length) return false;
-  const preferred = ['bein-558210', 'bein-558212', 'bein-558208', 'bein-558206'];
-  const pool = preferred.map((id) => lib.find((b) => b.id === id)).filter(Boolean);
-  const list = pool.length ? pool : lib;
+  const failed = chById(state.current);
+  const base = failed && beinBaseName(failed.name);
+  const safeRank = { HD: 0, SD: 1, '4K': 2 };
+  const pool = base ? lib.filter((b) => beinBaseName(b.name) === base) : [];
+  pool.sort((a, b) => safeRank[beinQuality(a)] - safeRank[beinQuality(b)]);
+  const safe = ['bein-558210', 'bein-558212', 'bein-558208', 'bein-558206']
+    .map((id) => lib.find((b) => b.id === id)).filter(Boolean);
+  const list = pool.concat(safe.filter((b) => !pool.includes(b)));
   const target = list[(state.fallbackCount || 0) % list.length];
   state.fallbackCount = (state.fallbackCount || 0) + 1;
   tune(target.id, true, true);
-  toast(reason || 'تم التحويل إلى قناة بديلة تعمل');
+  toast(reason || 'تم التحويل إلى جودة بديلة تعمل');
   return true;
 }
 function currentProgram(id) {
