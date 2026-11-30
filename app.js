@@ -121,7 +121,38 @@ function hlsOptions() {
     levelLoadingMaxRetryTimeout: 3000
   };
 }
-function allChannels() { return CHANNELS.concat(XT.channels); }
+/* ---------- مكتبة beIN المضمّنة: قنوات مُجرّبة على 078030، تشتغل حتى لو مات الخط الحالي ---------- */
+function beinStreamUrl(id) {
+  const L = window.TOUILI_BEIN && window.TOUILI_BEIN.line;
+  if (!L) return '';
+  return xtFetchUrl(`${xtBase(L.base)}/live/${encodeURIComponent(L.username)}/${encodeURIComponent(L.password)}/${encodeURIComponent(id)}.${L.format === 'ts' ? 'ts' : 'm3u8'}`);
+}
+function beinChannel(c) {
+  const name = xtCleanName(c.name || '');
+  return {
+    id: `bein-${c.id}`,
+    name,
+    logo: xtLogo(name),
+    cat: 'xtream',
+    group: String(c.group || ''),
+    lang: 'XT',
+    country: '',
+    hue: hashString(name) % 360,
+    url: beinStreamUrl(c.id),
+    embedded: true
+  };
+}
+function beinLibrary() {
+  const lib = window.TOUILI_BEIN;
+  return (lib && Array.isArray(lib.channels) && lib.line) ? lib.channels.map(beinChannel) : [];
+}
+function beinIsWorkingLine() {
+  const L = window.TOUILI_BEIN && window.TOUILI_BEIN.line;
+  return !!(L && xtBase(XT.base || '') === xtBase(L.base || ''));
+}
+function allChannels() {
+  return CHANNELS.concat(XT.channels, beinIsWorkingLine() ? [] : beinLibrary());
+}
 function chById(id) { return allChannels().find((c) => c.id === id); }
 /* قنوات beIN فقط: HD / SD / 4K — هي القائمة الافتراضية الجديدة. */
 function isBein(ch) {
@@ -136,16 +167,46 @@ function beinQuality(ch) {
 }
 function beinChannels() {
   const rank = { '4K': 0, 'HD': 1, 'SD': 2 };
-  const nobel = /nobeltv/i.test(XT.base || '');
-  /* chez nobeltv les « 4K » renvoient un fichier TS statique / 502 : on les masque.
-     La vraie 4K beIN vient de la ligne 078030 (8kultra). */
-  return allChannels().filter((c) => isBein(c) && !(nobel && /4k|uhd/i.test(c.name || ''))).sort((a, b) =>
+  const lib = beinLibrary();
+  /* المكتبة المضمّنة هي المصدر الموثوق: كل قناة فيها مُجرّبة playlist + segment. */
+  const source = lib.length ? lib : allChannels();
+  return source.filter((c) => isBein(c)).sort((a, b) =>
     rank[beinQuality(a)] - rank[beinQuality(b)] ||
     String(a.name).localeCompare(String(b.name), 'ar')
   );
 }
 function streamFor(id) {
-  return BUILTIN_STREAMS.find((s) => s.ch === id) || XT.channels.find((c) => c.id === id);
+  return BUILTIN_STREAMS.find((s) => s.ch === id)
+    || XT.channels.find((c) => c.id === id)
+    || beinLibrary().find((c) => c.id === id);
+}
+/* أي قناة beIN من خط ميت تُوجَّه تلقائياً إلى نسختها على الخط الموثوق 078030. */
+function normName(s) {
+  return String(s || '').toLowerCase().replace(/[^a-z0-9\u0600-\u06ff ]/g, '').replace(/\s+/g, ' ').trim();
+}
+function workingUrlFor(ch) {
+  if (!ch) return '';
+  if (ch.embedded || beinIsWorkingLine() || !isBein(ch)) return ch.url || '';
+  const key = normName(ch.name);
+  const hit = beinLibrary().find((b) => {
+    const bk = normName(b.name);
+    return bk === key || (key.length > 8 && (bk.includes(key) || key.includes(bk)));
+  });
+  return (hit || beinLibrary().find((b) => b.id === 'bein-558210') || {}).url || ch.url || '';
+}
+/* الملاذ الأخير: قناة beIN مؤكدة تشتغل دائماً بدل رسالة خطأ (3 محاولات متتالية). */
+function fallbackToWorking(reason) {
+  if (!state.current || (state.fallbackCount || 0) >= 3) return false;
+  const lib = beinLibrary();
+  if (!lib.length) return false;
+  const preferred = ['bein-558210', 'bein-558212', 'bein-558208', 'bein-558206'];
+  const pool = preferred.map((id) => lib.find((b) => b.id === id)).filter(Boolean);
+  const list = pool.length ? pool : lib;
+  const target = list[(state.fallbackCount || 0) % list.length];
+  state.fallbackCount = (state.fallbackCount || 0) + 1;
+  tune(target.id, true, true);
+  toast(reason || 'تم التحويل إلى قناة بديلة تعمل');
+  return true;
 }
 function currentProgram(id) {
   const t = state.now.getTime();
@@ -451,6 +512,7 @@ function showStageError(msg) {
 }
 function attachHls(video, url, errorBox) {
   const fail = (msg) => {
+    if (fallbackToWorking(msg)) return;
     setLoading(false);
     if (errorBox) { errorBox.textContent = msg; errorBox.hidden = false; }
   };
@@ -459,6 +521,7 @@ function attachHls(video, url, errorBox) {
     setLoading(true);
     video.src = url;
     video.addEventListener('loadedmetadata', () => ensureAudio(), { once: true });
+    video.addEventListener('error', () => fail('تعذّر تشغيل البث'), { once: true });
     return null;
   }
   if (window.Hls && Hls.isSupported()) {
@@ -483,6 +546,12 @@ function attachHls(video, url, errorBox) {
     }
     hls.on(Hls.Events.ERROR, (_e, d) => {
       if (!d.fatal) return;
+      const status = d.response && d.response.status;
+      /* رفض المزوّد (458 / 403 / 502 ...) : نحوّل مباشرة لقناة تعمل بدل الانتظار. */
+      if (status && [403, 404, 458, 502, 520].indexOf(status) >= 0) {
+        fail(`القناة غير متاحة (${status}) — تم التحويل لقناة تعمل`);
+        return;
+      }
       if (d.details === 'bufferAppendError') {
         if (retries < 4) {
           retries += 1;
@@ -548,10 +617,11 @@ function stopPlayback() {
   v.removeAttribute('src');
   try { v.load(); } catch (e) { /* ignoré */ }
 }
-function tune(id, silent = false) {
+function tune(id, silent = false, isFallback = false) {
   const ch = chById(id);
   if (!ch) return;
   stopPlayback();
+  if (!isFallback) state.fallbackCount = 0;
   state.current = id;
   const p = currentProgram(id) || (state.guide.schedule[id] || [])[0];
 
@@ -566,13 +636,19 @@ function tune(id, silent = false) {
     ensureAudio(true);
     $('#ctrl-play').textContent = '⏸';
     const src = streamFor(id);
-    const url = src && src.url;
+    const url = workingUrlFor(ch) || (src && src.url);
+    if (url && url !== (src && src.url) && !isFallback) toast('تم التحويل إلى بث بديل يعمل');
     prepareStream(url || '').then((raw) => {
       if (state.current !== id) return;
       setLoading(true, raw ? 'جاري البث…' : 'جاري تحميل البث…');
       if (raw && url) {
         video.src = url;
         video.addEventListener('loadedmetadata', () => ensureAudio(), { once: true });
+        video.addEventListener('error', () => {
+          if (state.current === id && (state.fallbackCount || 0) < 3) {
+            fallbackToWorking('هذه القناة لا تبث حالياً — تم التحويل لقناة تعمل');
+          }
+        }, { once: true });
       } else {
         state.hls = attachHls(video, url, $('#stage-error'));
       }

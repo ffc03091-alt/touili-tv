@@ -15,7 +15,8 @@ const XT = {
   channels: [],
   codes: {},
   restored: false,
-  signature: ''
+  signature: '',
+  fallbackTried: false
 };
 
 const XT_KEY = 'tvguide.xtream';
@@ -103,6 +104,7 @@ function xtUseCode(raw, auto = false) {
   XT.user = String(entry.username || entry.user || '');
   XT.pass = String(entry.password || entry.pass || '');
   XT.format = entry.format === 'ts' ? 'ts' : 'm3u8';
+  XT.fallbackTried = false;
   xtFillForm();
   if ($('#intro-code')) $('#intro-code').value = '';
   if (note) note.textContent = '';
@@ -412,10 +414,25 @@ async function xtConnect(silent = false, autoPlay = false) {
     renderQueue();
     if (state.view === 'guide') renderGuide(true);
     if (state.view === 'search') renderSearch();
-    xtStatus(`تم تحميل ${streams.length} قناة وأضفناها إلى «جميع القنوات». اختر أي قناة للتشغيل.`);
+    xtStatus(XT.fallbackTried
+      ? `الخط الأصلي متوقف — تعمل الآن على الخط الموثوق 078030 (${streams.length} قناة).`
+      : `تم تحميل ${streams.length} قناة وأضفناها إلى «جميع القنوات». اختر أي قناة للتشغيل.`);
     if (!silent) toast(`${streams.length} قناة Xtream في القائمة`);
     if (autoPlay && streams.length) await xtAutoPlay(streams);
   } catch (err) {
+    const L = window.TOUILI_BEIN && window.TOUILI_BEIN.line;
+    /* خط مات (520/502/انتهاء صلاحية)؟ نستبدله تلقائياً بالخط الموثوق 078030. */
+    if (L && !XT.fallbackTried && xtBase(XT.base) !== xtBase(L.base)) {
+      XT.fallbackTried = true;
+      XT.base = xtBase(L.base);
+      XT.user = L.username;
+      XT.pass = L.password;
+      XT.format = L.format === 'ts' ? 'ts' : 'm3u8';
+      xtFillForm();
+      xtStatus('الخط المختار غير متاح حالياً — جاري التحويل إلى خط بديل يعمل…');
+      await xtConnect(silent, false);
+      return;
+    }
     const msg = String(err && err.message || err);
     xtStatus(`فشل الاتصال: ${msg}. تحقّق من الرمز/الحساب والخادم.`, true);
   } finally {
