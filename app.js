@@ -660,7 +660,7 @@ function tune(id, silent = false, isFallback = false) {
   $$('.channel-card').forEach((el) => el.classList.toggle('active', el.dataset.ch === id));
   $$('.quick-item').forEach((el) => el.classList.toggle('active', el.dataset.ch === id));
   if (!silent) { showView('player'); setStageMode('full'); toast(ch.name); }
-  else if (state.view === 'player') setStageMode('split');
+  else if (state.view === 'player' && !isFallback) setStageMode('split');
 }
 function togglePlay() {
   const v = $('#player-video');
