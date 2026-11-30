@@ -14,7 +14,8 @@ const XT = {
   streams: [],
   channels: [],
   codes: {},
-  restored: false
+  restored: false,
+  signature: ''
 };
 
 const XT_KEY = 'tvguide.xtream';
@@ -30,6 +31,13 @@ function xtBase(raw) {
   let b = String(raw || '').trim().replace(/\/+$/, '');
   if (b.endsWith('/player_api.php')) b = b.slice(0, -'/player_api.php'.length).replace(/\/+$/, '');
   return b;
+}
+function xtSignature() { return [XT.base, XT.user, XT.pass, XT.format].join('|'); }
+/* كل خط IPTV له قنواته: ما نخلطوش قنوات خط قديم مع base dyal خط جديد. */
+function xtResetForLine() {
+  XT.channels.forEach((c) => { if (state.guide) delete state.guide.schedule[c.id]; });
+  XT.channels = [];
+  XT.streams = [];
 }
 
 /* ---------- الرموز السريعة (من codes.js على الموقع أو codes.json في APK) ---------- */
@@ -174,6 +182,7 @@ function xtRestore() {
   XT.pass = saved.pass;
   XT.format = saved.format === 'ts' ? 'ts' : 'm3u8';
   XT.channels = (saved.selected || []).map((s) => xtMakeChannel(s.id, s.name, s.group));
+  XT.signature = xtSignature();
   return true;
 }
 
@@ -377,6 +386,10 @@ async function xtConnect(silent = false, autoPlay = false) {
     return;
   }
 
+  const signature = xtSignature();
+  if (XT.signature && XT.signature !== signature) xtResetForLine();
+  XT.signature = signature;
+
   xtStatus('جاري الاتصال بخادم Xtream…');
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 25000);
@@ -419,6 +432,7 @@ function xtClear() {
   XT.user = '';
   XT.pass = '';
   XT.format = 'm3u8';
+  XT.signature = '';
   try { localStorage.removeItem(XT_KEY); } catch (e) { /* ignoré */ }
   ['#xt-url', '#xt-user', '#xt-pass', '#xt-filter'].forEach((sel) => { const el = $(sel); if (el) el.value = ''; });
   if ($('#xt-format')) $('#xt-format').value = 'm3u8';
