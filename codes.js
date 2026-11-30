@@ -25,5 +25,12 @@ window.TOUILI_CODES = {
     username: "Abdelbastcan26",
     password: "a220038bd",
     format: "m3u8"
+  },
+  "062888": {
+    label: "nobeltv",
+    url: "http://nobeltv.live:8080",
+    username: "890074552136",
+    password: "985662335417",
+    format: "m3u8"
   }
 };
