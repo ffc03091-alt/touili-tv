@@ -10,7 +10,7 @@ const state = {
   now: new Date(),
   guide: null,
   view: 'home',
-  activeCat: 'all',
+  activeCat: 'bein',
   query: '',
   current: '',
   hls: null,
@@ -20,7 +20,10 @@ const state = {
   favorites: [],
   channelLimit: 80,
   userMuted: false,
-  startHandler: null
+  startHandler: null,
+  stageMode: 'split',
+  quickQuality: 'all',
+  rawCache: {}
 };
 
 const VIEW_TITLES = {
@@ -36,6 +39,7 @@ const VIEW_TITLES = {
 };
 
 const UI_CATS = {
+  bein:    { label: 'beIN Sports HD · SD · 4K', icon: '◉', color: '#38bdf8' },
   all:     { label: 'الكل',              icon: '▦', color: '#c084fc' },
   morocco: { label: 'القنوات المغربية',   icon: '✦', color: '#a855f7' },
   sports:  { label: 'القنوات الرياضية',   icon: '⚽', color: '#34d399' },
@@ -119,6 +123,24 @@ function hlsOptions() {
 }
 function allChannels() { return CHANNELS.concat(XT.channels); }
 function chById(id) { return allChannels().find((c) => c.id === id); }
+/* قنوات beIN فقط: HD / SD / 4K — هي القائمة الافتراضية الجديدة. */
+function isBein(ch) {
+  const n = `${ch.name || ''} ${ch.group || ''}`;
+  return /be.?in/i.test(n) && !/test|xxx|gta/i.test(n);
+}
+function beinQuality(ch) {
+  const n = `${ch.name || ''} ${ch.group || ''}`;
+  if (/4k|uhd|2160/i.test(n)) return '4K';
+  if (/fhd|hd|1080/i.test(n)) return 'HD';
+  return 'SD';
+}
+function beinChannels() {
+  const rank = { '4K': 0, 'HD': 1, 'SD': 2 };
+  return allChannels().filter(isBein).sort((a, b) =>
+    rank[beinQuality(a)] - rank[beinQuality(b)] ||
+    String(a.name).localeCompare(String(b.name), 'ar')
+  );
+}
 function streamFor(id) {
   return BUILTIN_STREAMS.find((s) => s.ch === id) || XT.channels.find((c) => c.id === id);
 }
@@ -127,6 +149,7 @@ function currentProgram(id) {
   return (state.guide.schedule[id] || []).find((p) => p.start <= t && t < p.end);
 }
 function uiCat(ch) {
+  if (isBein(ch)) return 'bein';
   if (ch.cat === 'xtream') {
     const n = `${ch.name || ''} ${ch.group || ''}`.toLowerCase();
     if (/sport|foot|bein|racing|arena/i.test(n)) return 'sports';
@@ -311,9 +334,20 @@ function renderChannels() {
   const grid = $('#channel-grid');
   grid.replaceChildren();
   const list = filteredChannels();
-  $('#channels-title').textContent = UI_CATS[state.activeCat].label;
+  $('#channels-title').textContent = state.activeCat === 'bein'
+    ? 'beIN Sports · HD · SD · 4K'
+    : UI_CATS[state.activeCat].label;
   $('#channels-count').textContent = `${list.length} قناة`;
-  if (!list.length) { grid.appendChild(emptyState('لا توجد قنوات في هذه الفئة حالياً. أضف قنواتك من Xtream.')); return; }
+  if (!list.length) {
+    const box = emptyState(state.activeCat === 'bein'
+      ? 'ما كايناش قنوات beIN حالياً. استعمل رمز 078030 ولا 062888 باش تتحملو.'
+      : 'لا توجد قنوات في هذه الفئة حالياً. أضف قنواتك من Xtream.');
+    const link = make('button', 'btn-primary', { text: '▤ قنواتي Xtream', nav: true, dataset: { view: 'xtream' } });
+    link.type = 'button';
+    box.appendChild(link);
+    grid.appendChild(box);
+    return;
+  }
   const shown = list.slice(0, state.channelLimit);
   shown.forEach((ch) => grid.appendChild(channelCard(ch)));
   if (list.length > shown.length) {
@@ -479,6 +513,29 @@ function attachHls(video, url, errorBox) {
   fail('المشغّل غير مدعوم في هذا المتصفح.');
   return null;
 }
+
+/* بعض مزوّدي Xtream يرجّعون MP2T خام بدل playlist رغم أن الرابط ينتهي بـ m3u8.
+   نكتشف ذلك مرة واحدة لكل رابط ونشغّله كـ <video src> بدل hls.js. */
+function prepareStream(url) {
+  if (state.rawCache[url] !== undefined) return Promise.resolve(state.rawCache[url]);
+  if (!/xt\/p\?u=|\/live\//.test(url)) return Promise.resolve(false);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 5000);
+  return fetch(url, { headers: { Range: 'bytes=0-64' }, signal: controller.signal })
+    .then(async (res) => {
+      const ct = res.headers.get('content-type') || '';
+      if (/video\/|mp2t|octet-stream/i.test(ct)) { await res.body?.cancel(); return true; }
+      const reader = res.body && res.body.getReader ? res.body.getReader() : null;
+      if (!reader) return false;
+      const { value } = await reader.read();
+      await reader.cancel();
+      if (!value || !value.length) return false;
+      return value[0] === 0x47 || (value[1] === 0x46 && value[2] === 0x54 && value[3] === 0x59);
+    })
+    .catch(() => false)
+    .then((raw) => { state.rawCache[url] = raw; return raw; })
+    .finally(() => clearTimeout(timer));
+}
 function stopPlayback() {
   if (state.hls) { state.hls.destroy(); state.hls = null; }
   setLoading(false);
@@ -505,14 +562,26 @@ function tune(id, silent = false) {
     state.userMuted = false;
     ensureAudio(true);
     $('#ctrl-play').textContent = '⏸';
-    state.hls = attachHls(video, streamFor(id).url, $('#stage-error'));
-    playWhenReady(video);
+    const src = streamFor(id);
+    const url = src && src.url;
+    prepareStream(url || '').then((raw) => {
+      if (state.current !== id) return;
+      setLoading(true, raw ? 'جاري البث…' : 'جاري تحميل البث…');
+      if (raw && url) {
+        video.src = url;
+        video.addEventListener('loadedmetadata', () => ensureAudio(), { once: true });
+      } else {
+        state.hls = attachHls(video, url, $('#stage-error'));
+      }
+      playWhenReady(video);
+    });
   }
   addRecent(id);
   refreshProgress();
   $$('.channel-card').forEach((el) => el.classList.toggle('active', el.dataset.ch === id));
   $$('.quick-item').forEach((el) => el.classList.toggle('active', el.dataset.ch === id));
-  if (!silent) { showView('player'); toast(ch.name); }
+  if (!silent) { showView('player'); setStageMode('full'); toast(ch.name); }
+  else if (state.view === 'player') setStageMode('split');
 }
 function togglePlay() {
   const v = $('#player-video');
@@ -551,12 +620,39 @@ function toggleSubtitles() {
   b.classList.toggle('on');
   toast(b.classList.contains('on') ? 'الترجمة مفعّلة' : 'الترجمة متوقفة');
 }
-function toggleFullscreen() {
+/* ضغطة واحدة على القناة → ملء الشاشة. ضغطة OK / ⛶ → تصغير + القنوات على الجنب. */
+function setStageMode(mode) {
+  state.stageMode = mode === 'full' ? 'full' : 'split';
+  const full = state.stageMode === 'full';
+  document.body.classList.toggle('stage-full', full);
+  document.body.classList.toggle('stage-split', !full);
+  const btn = $('#ctrl-full');
+  if (btn) {
+    btn.textContent = full ? '⤡' : '⛶';
+    btn.title = full ? 'تصغير وعرض القنوات (OK)' : 'ملء الشاشة';
+  }
+  const hint = $('#stage-hint');
+  if (hint) hint.hidden = !full;
   const v = $('#player-video');
-  if (!v) return;
-  if (document.fullscreenElement) document.exitFullscreen();
-  else if (v.requestFullscreen) v.requestFullscreen().catch(() => toast('تعذّر ملء الشاشة'));
+  if (v) v.tabIndex = full ? 0 : -1;
+  if (full) {
+    const stage = $('.player-stage');
+    if (stage && stage.requestFullscreen && !document.fullscreenElement) {
+      stage.requestFullscreen().catch(() => { /* الحل الاحتياطي عبر CSS */ });
+    }
+    requestAnimationFrame(() => {
+      if (v && full) v.focus({ preventScroll: true });
+      else if (full) $('#ctrl-full')?.focus({ preventScroll: true });
+    });
+  } else if (document.fullscreenElement && document.exitFullscreen) {
+    document.exitFullscreen().catch(() => { });
+  }
 }
+function toggleStage() { setStageMode(state.stageMode === 'full' ? 'split' : 'full'); }
+function toggleFullscreen() { toggleStage(); }
+window.stageFull = () => setStageMode('full');
+window.stageSplit = () => setStageMode('split');
+window.toggleStage = toggleStage;
 function refreshProgress() {
   const p = currentProgram(state.current);
   if (!p || !$('#stage-progress-bar')) return;
@@ -570,18 +666,27 @@ function renderQueue() {
   const list = $('#player-queue');
   if (!list) return;
   list.replaceChildren();
-  allChannels().slice(0, 14).forEach((ch) => {
+  let items = beinChannels();
+  if (state.quickQuality !== 'all') items = items.filter((c) => beinQuality(c) === state.quickQuality);
+  const shown = items.slice(0, 48);
+  if ($('#quick-count')) $('#quick-count').textContent = `${items.length} قناة`;
+  if (!shown.length) {
+    list.appendChild(emptyState('ما كايناش قنوات beIN. اربط رمز 078030 ولا 062888.'));
+    return;
+  }
+  shown.forEach((ch) => {
     const b = make('button', 'quick-item', { dataset: { ch: ch.id }, nav: true });
     b.type = 'button';
     b.appendChild(logoNode(ch));
     const body = make('div');
     body.appendChild(make('b', null, { text: ch.name }));
-    const p = currentProgram(ch.id) || (state.guide.schedule[ch.id] || [])[0];
-    body.appendChild(make('small', null, { text: p ? p.title : 'مباشر' }));
+    body.appendChild(make('small', null, { text: `${beinQuality(ch)} · بث مباشر` }));
     b.appendChild(body);
+    b.appendChild(make('span', 'q-badge', { text: beinQuality(ch) }));
     b.classList.toggle('active', state.current === ch.id);
     list.appendChild(b);
   });
+  $$('.quick-filter').forEach((el) => el.classList.toggle('active', el.dataset.q === state.quickQuality));
 }
 function buildChips() { if (state.view === 'channels') renderCatRail(); }
 function renderGuide() { /* الواجهة الجديدة لا تعرض جدول EPG منفصل */ }
@@ -672,6 +777,7 @@ function onKeyDown(e) {
   if (e.key === 'Escape') {
     e.preventDefault();
     if (introOpen) { xtHideIntro(); return; }
+    if (state.view === 'player' && state.stageMode === 'full') { setStageMode('split'); return; }
     if (native) e.target.blur();
     showView('home');
     return;
@@ -684,6 +790,9 @@ function onKeyDown(e) {
   if (e.key === 'f' || e.key === 'F') { e.preventDefault(); toggleFullscreen(); return; }
   if (e.key === 'm' || e.key === 'M') { e.preventDefault(); toggleMute(); return; }
   if (arrows.includes(e.key)) { e.preventDefault(); moveFocus(e.key.replace('Arrow', '').toLowerCase()); return; }
+  if (e.key === 'Enter' && state.view === 'player' && e.target.id === 'player-video') {
+    e.preventDefault(); toggleStage(); return;
+  }
   if (e.key === 'Enter' && e.target.tagName !== 'BUTTON') {
     e.preventDefault();
     if (e.target.dataset.fav) toggleFav(e.target.dataset.fav);
@@ -775,6 +884,12 @@ function init() {
     if (state.current) { tune(state.current, true); toast('جاري إعادة تحميل البث'); }
   });
   $('#ctrl-full')?.addEventListener('click', toggleFullscreen);
+  $$('.quick-filter').forEach((b) => b.addEventListener('click', () => {
+    state.quickQuality = b.dataset.q || 'all';
+    renderQueue();
+  }));
+  $('#player-video')?.addEventListener('click', () => { if (state.stageMode === 'full') setStageMode('split'); });
+  $('#stage-hint')?.addEventListener('click', () => setStageMode('split'));
   $('#player-video')?.addEventListener('play', () => { ensureAudio(); if ($('#ctrl-play')) $('#ctrl-play').textContent = '⏸'; });
   $('#player-video')?.addEventListener('playing', () => {
     ensureAudio();

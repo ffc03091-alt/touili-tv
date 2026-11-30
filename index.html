@@ -141,9 +141,10 @@
       <section class="screen" id="screen-player" hidden>
         <div class="player-layout">
           <div class="player-stage">
-            <video id="player-video" playsinline preload="auto"></video>
+            <video id="player-video" playsinline preload="auto" tabindex="-1" title="اضغط OK للتصغير وعرض القنوات"></video>
             <div class="player-glow"></div>
             <div class="player-loading" id="player-loading" hidden><i></i><span>جاري تحميل البث…</span></div>
+            <button class="stage-hint" id="stage-hint" type="button" data-nav hidden>اضغط OK ↵ لتصغير الشاشة وعرض قنوات beIN</button>
             <div class="player-top">
               <span class="player-logo" id="player-logo">DW</span>
               <div>
@@ -170,7 +171,13 @@
             </div>
           </div>
           <aside class="player-side">
-            <div class="sect-head"><h3>قنوات سريعة</h3></div>
+            <div class="sect-head"><h3>قنوات beIN</h3><span class="count-note" id="quick-count">0 قناة</span></div>
+            <div class="quick-filters">
+              <button class="quick-filter active" type="button" data-q="all" data-nav>الكل</button>
+              <button class="quick-filter" type="button" data-q="4K" data-nav>4K</button>
+              <button class="quick-filter" type="button" data-q="HD" data-nav>HD</button>
+              <button class="quick-filter" type="button" data-q="SD" data-nav>SD</button>
+            </div>
             <div class="quick-list" id="player-queue"></div>
           </aside>
         </div>
@@ -188,7 +195,7 @@
 
       <!-- ---------- Xtream ---------- -->
       <section class="screen" id="screen-xtream" hidden>
-        <div class="sect-head"><h3>قنواتي Xtream</h3><span class="count-note">3 خطوط جاهزة + حسابك</span></div>
+        <div class="sect-head"><h3>قنواتي Xtream</h3><span class="count-note">4 خطوط جاهزة + حسابك</span></div>
         <p class="xt-warning" id="xt-warning" hidden>يعمل Xtream عبر http(s) فقط — استخدم الرابط العام أو الخادم المحلي.</p>
         <div class="xt-form">
           <label>الخادم / URL<input id="xt-url" type="text" placeholder="http://provider.com:80" autocomplete="off" spellcheck="false"></label>

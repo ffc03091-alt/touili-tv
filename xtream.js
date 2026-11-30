@@ -101,7 +101,7 @@ function xtUseCode(raw, auto = false) {
   xtHideIntro();
   showView('xtream');
   xtStatus(`تم التعرف على الرمز ${code} · جاري تحميل القنوات…`);
-  xtConnect(false, true);
+  xtConnect(false, false);
   return true;
 }
 
@@ -314,11 +314,12 @@ function xtAddStream(id) {
 /* يختار قناة تعمل فعلاً قبل التشغيل التلقائي بدل أخذ أول قناة في القائمة. */
 function xtPickCandidates(streams) {
   const bad = /gta|test|xxx|live stream|###|ar-4k|4k uhd/i;
-  const good = /bein|canal|2m|maroc|al jazeera|dw|france 24|sky|mtv|cartoon|disney|news|sport|tili|tnt|al24|echourouk/i;
-  const clean = streams.filter((s) => !bad.test(String(s.name || '')));
+  const bein = streams.filter((s) => /be.?in/i.test(String(s.name || '')) && !bad.test(String(s.name || '')));
+  const clean = streams.filter((s) => !bad.test(String(s.name || '')) && !bein.includes(s));
   const skipped = streams.filter((s) => bad.test(String(s.name || '')));
-  clean.sort((a, b) => (good.test(String(b.name)) ? 1 : 0) - (good.test(String(a.name)) ? 1 : 0));
-  return clean.slice(0, 6).concat(skipped.slice(0, 2));
+  const rank = (s) => /4k|uhd/i.test(s.name) ? 0 : /hd|fhd/i.test(s.name) ? 1 : 2;
+  bein.sort((a, b) => rank(a) - rank(b));
+  return bein.slice(0, 8).concat(clean.slice(0, 6), skipped.slice(0, 2));
 }
 
 async function xtStreamAvailable(id) {
@@ -328,6 +329,8 @@ async function xtStreamAvailable(id) {
   try {
     const res = await fetch(xtStreamUrl(id), { signal: controller.signal, cache: 'no-store' });
     if (!res.ok) return false;
+    const ct = res.headers.get('content-type') || '';
+    if (/video\/|mp2t|octet-stream/i.test(ct)) { await res.body?.cancel(); return true; }
     const text = await res.text();
     return text.trim().startsWith('#EXTM3U');
   } catch (e) {

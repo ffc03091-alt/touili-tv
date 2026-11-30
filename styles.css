@@ -261,6 +261,31 @@ a { color: inherit; text-decoration: none; }
 .quick-item b { font-size: 13px; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 180px; }
 .quick-item small { color: var(--muted); font-size: 10px; }
 
+/* ---------- beIN: ملء الشاشة بضغطة، ثم OK للتصغير وعرض القنوات ---------- */
+.quick-filters { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 10px; }
+.quick-filter { min-width: 52px; height: 34px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line); background: rgba(255,255,255,.04); color: var(--muted); font-size: 12px; font-weight: 800; }
+.quick-filter.active { color: #fff; border-color: var(--line-strong); background: rgba(124,58,237,.4); box-shadow: 0 0 18px rgba(124,58,237,.3); }
+.quick-item { min-height: 52px; }
+.q-badge { margin-right: auto; flex: 0 0 auto; padding: 3px 8px; border-radius: 999px; font-size: 10px; font-weight: 900; color: #d8b4fe; background: rgba(168,85,247,.18); border: 1px solid var(--line); }
+.stage-hint { position: absolute; z-index: 6; bottom: 104px; right: 18px; padding: 9px 14px; border-radius: 12px; border: 1px solid var(--line-strong); background: rgba(12,6,24,.78); color: #f5d0fe; font-size: 12px; font-weight: 800; backdrop-filter: blur(8px); }
+body.stage-full .sidebar, body.stage-full .topbar, body.stage-full .player-side { display: none; }
+body.stage-full .main { margin: 0; width: 100vw; height: 100vh; padding: 0; }
+body.stage-full .screen { overflow: hidden; padding: 0; }
+body.stage-full .player-layout { display: block; height: 100vh; }
+body.stage-full .player-stage { width: 100vw; height: 100vh; border: 0; border-radius: 0; box-shadow: none; background: #000; }
+body.stage-full .player-stage video { width: 100vw; height: 100vh; aspect-ratio: auto; object-fit: contain; }
+body.stage-full .player-controls { opacity: .22; transition: opacity .2s ease; }
+body.stage-full .player-controls:hover, body.stage-full .player-controls:focus-within { opacity: 1; }
+body.stage-split .player-layout { grid-template-columns: minmax(0, 1fr) 330px; }
+body.stage-split .player-stage video { max-height: 58vh; }
+@media (max-width: 1100px) {
+  body.stage-split .player-layout { grid-template-columns: 1fr; }
+  body.stage-split .player-side { max-height: 200px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+}
+
 /* ---------- البحث ---------- */
 .search-box { display: flex; align-items: center; gap: 12px; padding: 14px 18px; border-radius: 18px; border: 1px solid var(--line); background: var(--panel); margin-bottom: 14px; }
 .search-box span { font-size: 24px; color: var(--violet-2); }
