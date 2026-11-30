@@ -136,7 +136,10 @@ function beinQuality(ch) {
 }
 function beinChannels() {
   const rank = { '4K': 0, 'HD': 1, 'SD': 2 };
-  return allChannels().filter(isBein).sort((a, b) =>
+  const nobel = /nobeltv/i.test(XT.base || '');
+  /* chez nobeltv les « 4K » renvoient un fichier TS statique / 502 : on les masque.
+     La vraie 4K beIN vient de la ligne 078030 (8kultra). */
+  return allChannels().filter((c) => isBein(c) && !(nobel && /4k|uhd/i.test(c.name || ''))).sort((a, b) =>
     rank[beinQuality(a)] - rank[beinQuality(b)] ||
     String(a.name).localeCompare(String(b.name), 'ar')
   );
@@ -644,6 +647,7 @@ function setStageMode(mode) {
       if (v && full) v.focus({ preventScroll: true });
       else if (full) $('#ctrl-full')?.focus({ preventScroll: true });
     });
+    setTimeout(() => { if (state.stageMode === 'full' && v) v.focus({ preventScroll: true }); }, 60);
   } else if (document.fullscreenElement && document.exitFullscreen) {
     document.exitFullscreen().catch(() => { });
   }
@@ -790,6 +794,10 @@ function onKeyDown(e) {
   if (e.key === 'f' || e.key === 'F') { e.preventDefault(); toggleFullscreen(); return; }
   if (e.key === 'm' || e.key === 'M') { e.preventDefault(); toggleMute(); return; }
   if (arrows.includes(e.key)) { e.preventDefault(); moveFocus(e.key.replace('Arrow', '').toLowerCase()); return; }
+  if (e.key === 'Enter' && state.view === 'player' && state.stageMode === 'full'
+      && ['player-video', 'ctrl-full', 'stage-hint'].includes(e.target.id)) {
+    e.preventDefault(); setStageMode('split'); return;
+  }
   if (e.key === 'Enter' && state.view === 'player' && e.target.id === 'player-video') {
     e.preventDefault(); toggleStage(); return;
   }
