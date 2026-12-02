@@ -16,7 +16,8 @@ const XT = {
   codes: {},
   restored: false,
   signature: '',
-  fallbackTried: false
+  fallbackTried: false,
+  forceLocal: false
 };
 
 const XT_KEY = 'tvguide.xtream';
@@ -105,6 +106,7 @@ function xtUseCode(raw, auto = false) {
   XT.pass = String(entry.password || entry.pass || '');
   XT.format = entry.format === 'ts' ? 'ts' : 'm3u8';
   XT.fallbackTried = false;
+  XT.forceLocal = false;
   xtFillForm();
   if ($('#intro-code')) $('#intro-code').value = '';
   if (note) note.textContent = '';
@@ -143,7 +145,15 @@ function xtUseProxy() {
   return location.protocol === 'http:' || location.protocol === 'https:';
 }
 function xtProxyBase() {
-  return location.hostname === 'ffc03091-alt.github.io' ? XT_REMOTE_PROXY : '/xt/p';
+  if (location.hostname === 'ffc03091-alt.github.io') return XT_REMOTE_PROXY;
+  /* Dans l'APK, on utilise le même proxy Cloudflare que le site (plus fluide que
+     le petit serveur local) ; retour automatique au proxy local si le réseau échoue. */
+  if (window.TOUILI_APP && !XT.forceLocal) return XT_REMOTE_PROXY;
+  return '/xt/p';
+}
+function xtUseLocalProxy() {
+  XT.forceLocal = true;
+  XT.channels.forEach((c) => { c.url = xtStreamUrl(c.id.replace(/^xt-/, '')); });
 }
 function xtFetchUrl(raw) {
   return xtUseProxy() ? `${xtProxyBase()}?u=${encodeURIComponent(raw)}` : raw;
@@ -420,6 +430,15 @@ async function xtConnect(silent = false, autoPlay = false) {
     if (!silent) toast(`${streams.length} قناة Xtream في القائمة`);
     if (autoPlay && streams.length) await xtAutoPlay(streams);
   } catch (err) {
+    /* APK : le proxy Cloudflare est injoignable → on repasse au serveur local. */
+    const netErr = err && (err.name === 'TypeError' || err.name === 'AbortError'
+      || /fetch|network|abort/i.test(String(err.message || '')));
+    if (window.TOUILI_APP && !XT.forceLocal && netErr) {
+      xtUseLocalProxy();
+      xtStatus('تعذّر الوصول للخادم السريع — جاري استخدام الوكيل المحلي…');
+      await xtConnect(silent, false);
+      return;
+    }
     const L = window.TOUILI_BEIN && window.TOUILI_BEIN.line;
     /* خط مات (520/502/انتهاء صلاحية)؟ نستبدله تلقائياً بالخط الموثوق 078030. */
     if (L && !XT.fallbackTried && xtBase(XT.base) !== xtBase(L.base)) {

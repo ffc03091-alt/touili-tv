@@ -285,6 +285,20 @@ body.stage-split .player-stage video { max-height: 58vh; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
+/* ---------- APK Android TV : moins d'effets GPU, interface plus fluide ---------- */
+.tv-app .player-glow { display: none; }
+.tv-app .player-loading,
+.tv-app .player-controls,
+.tv-app .stage-hint,
+.tv-app .intro-overlay { backdrop-filter: none; }
+.tv-app .screen { animation: none; }
+.tv-app .loading-logo,
+.tv-app .loading-ring,
+.tv-app .loading-ring i { animation-duration: 1.6s; }
+.tv-app .channel-card,
+.tv-app .quick-item { transition: none; }
+.tv-app .channel-card:hover,
+.tv-app .channel-card:focus { transform: none; }
 
 /* ---------- البحث ---------- */
 .search-box { display: flex; align-items: center; gap: 12px; padding: 14px 18px; border-radius: 18px; border: 1px solid var(--line); background: var(--panel); margin-bottom: 14px; }

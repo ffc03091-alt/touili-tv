@@ -96,7 +96,9 @@ function hlsOptions() {
   const q = loadSettings().quality || 'auto';
   const light = q === 'low';
   const medium = q === 'medium';
-  const xtream = String(state.current || '').startsWith('xt-');
+  /* Les chaînes beIN embarquées (bein-…) sont aussi des flux Xtream lourds. */
+  const xtream = /^(xt-|bein-)/.test(String(state.current || ''));
+  const app = !!window.TOUILI_APP;
   return {
     enableWorker: true,
     /* public: faible latence. Xtream: stabilité avant tout (gros segments TS). */
@@ -105,9 +107,9 @@ function hlsOptions() {
     liveSyncDurationCount: xtream ? 3 : 2,
     liveMaxLatencyDurationCount: xtream ? 8 : 5,
     maxLiveSyncPlaybackRate: xtream ? 1 : 1.5,
-    maxBufferLength: xtream ? (light ? 12 : medium ? 20 : 30) : (light ? 6 : medium ? 9 : 12),
-    maxMaxBufferLength: xtream ? (light ? 30 : medium ? 45 : 60) : (light ? 15 : medium ? 24 : 30),
-    backBufferLength: xtream ? 60 : 20,
+    maxBufferLength: xtream ? (light ? 12 : medium ? 18 : (app ? 20 : 30)) : (light ? 6 : medium ? 9 : 12),
+    maxMaxBufferLength: xtream ? (light ? 30 : medium ? 35 : (app ? 40 : 60)) : (light ? 15 : medium ? 24 : 30),
+    backBufferLength: xtream ? (app ? 20 : 60) : (app ? 12 : 20),
     capLevelToPlayerSize: true,
     appendErrorMaxRetry: 5,
     fragLoadingMaxRetry: 5,
