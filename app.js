@@ -197,6 +197,17 @@ function workingUrlFor(ch) {
     || beinLibrary().find((b) => b.id === 'bein-558210');
   return (hit || {}).url || ch.url || '';
 }
+/* Android TV : les flux 4K/HEVC saccadent sur beaucoup de box. En mode auto,
+   on lit la version HD de la même chaîne (le nom 4K reste affiché dans la liste). */
+function appSafeUrl(ch, url) {
+  if (!window.TOUILI_APP || loadSettings().quality === 'high') return url;
+  if (!ch || !isBein(ch) || beinQuality(ch) !== '4K') return url;
+  const key = beinBaseName(ch.name);
+  if (!key) return url;
+  const hit = beinLibrary().find((b) => beinBaseName(b.name) === key && beinQuality(b) === 'HD')
+    || beinLibrary().find((b) => beinBaseName(b.name) === key && beinQuality(b) === 'SD');
+  return (hit && hit.url) || url;
+}
 function beinBaseName(name) {
   return normName(name)
     .replace(/beinsports/g, 'bein sports')
@@ -560,16 +571,28 @@ function attachHls(video, url, errorBox) {
         ensureAudio();
       });
     }
+    const app = !!window.TOUILI_APP;
     hls.on(Hls.Events.ERROR, (_e, d) => {
       if (!d.fatal) return;
       const status = d.response && d.response.status;
-      /* رفض المزوّد (458 / 403 / 502 ...) : نحوّل مباشرة لقناة تعمل بدل الانتظار. */
-      if (status && [403, 404, 458, 502, 520].indexOf(status) >= 0) {
+      /* رفض نهائي (403 / 404 / 458) : نحوّل مباشرة لقناة تعمل. */
+      if (status && [403, 404, 458].indexOf(status) >= 0) {
         fail(`القناة غير متاحة (${status}) — تم التحويل لقناة تعمل`);
         return;
       }
+      /* 502 / 520 = hoquet du proxy : on réessaie avant de changer de chaîne
+         (un changement de chaîne à chaque hoquet faisait « couper » l'image). */
+      if (status && [502, 520].indexOf(status) >= 0) {
+        if (retries < (app ? 2 : 0)) {
+          retries += 1;
+          setLoading(true, 'جاري إعادة الاتصال…');
+          hls.startLoad();
+          playWhenReady(video);
+        } else fail(`القناة غير متاحة (${status}) — تم التحويل لقناة تعمل`);
+        return;
+      }
       if (d.details === 'bufferAppendError') {
-        if (retries < 4) {
+        if (retries < (app ? 6 : 4)) {
           retries += 1;
           setLoading(true, 'جاري استعادة البث…');
           if (typeof hls.flushBuffer === 'function') hls.flushBuffer();
@@ -578,12 +601,12 @@ function attachHls(video, url, errorBox) {
         } else fail('تعذّر تشغيل البث: خطأ في بيانات القناة');
         return;
       }
-      if (d.type === Hls.ErrorTypes.NETWORK_ERROR && retries < 3) {
+      if (d.type === Hls.ErrorTypes.NETWORK_ERROR && retries < (app ? 5 : 3)) {
         retries += 1;
         setLoading(true, 'جاري إعادة الاتصال…');
         hls.startLoad();
         playWhenReady(video);
-      } else if (d.type === Hls.ErrorTypes.MEDIA_ERROR && retries < 3) {
+      } else if (d.type === Hls.ErrorTypes.MEDIA_ERROR && retries < (app ? 4 : 3)) {
         retries += 1;
         setLoading(true, 'جاري استعادة البث…');
         hls.recoverMediaError();
@@ -652,9 +675,12 @@ function tune(id, silent = false, isFallback = false) {
     ensureAudio(true);
     $('#ctrl-play').textContent = '⏸';
     const src = streamFor(id);
-    const url = workingUrlFor(ch) || (src && src.url);
+    const url = appSafeUrl(ch, workingUrlFor(ch) || (src && src.url));
     if (url && url !== (src && src.url) && !isFallback) toast('تم التحويل إلى بث بديل يعمل');
-    prepareStream(url || '').then((raw) => {
+    /* Les chaînes de la bibliothèque embarquée sont des playlists vérifiées :
+       inutile de refaire une sonde réseau (≈1 s perdue à chaque zapping). */
+    const probe = ch.embedded ? Promise.resolve(false) : prepareStream(url || '');
+    probe.then((raw) => {
       if (state.current !== id) return;
       setLoading(true, raw ? 'جاري البث…' : 'جاري تحميل البث…');
       if (raw && url) {
