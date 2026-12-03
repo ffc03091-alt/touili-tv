@@ -50,6 +50,7 @@
 
       <nav class="side-nav" id="side-nav">
         <button class="side-item active" data-view="home" data-nav><span class="si">⌂</span>الرئيسية</button>
+        <button class="side-item" data-view="matches" data-nav><span class="si">⚽</span>المباريات</button>
         <button class="side-item" data-view="channels" data-nav><span class="si">▦</span>جميع القنوات</button>
         <button class="side-item" data-view="favorites" data-nav><span class="si">♥</span>المفضلة</button>
         <button class="side-item" data-view="recent" data-nav><span class="si">◷</span>آخر المشاهدة</button>
@@ -108,6 +109,45 @@
         <div class="sect">
           <div class="sect-head"><h3>أشهر القنوات</h3><button class="link" data-view="channels" data-nav>كل القنوات ←</button></div>
           <div class="channel-row" id="popular-row"></div>
+        </div>
+      </section>
+
+      <!-- ---------- جدول المباريات ---------- -->
+      <section class="screen" id="screen-matches" hidden>
+        <div class="matches-head">
+          <div class="match-tabs" id="matches-tabs" role="tablist"></div>
+          <span class="count-note" id="matches-updated">—</span>
+        </div>
+
+        <div class="sect">
+          <div class="sect-head">
+            <h3>beIN مباشر</h3>
+            <button class="link" data-view="channels" data-cat="bein" data-nav type="button">كل قنوات beIN ←</button>
+          </div>
+          <div class="matches-bein" id="matches-bein"></div>
+        </div>
+
+        <div class="sect-head">
+          <h3>جدول المباريات</h3>
+          <span class="count-note" id="matches-count"></span>
+        </div>
+        <div class="matches-grid" id="matches-list"></div>
+
+        <!-- تفاصيل المباراة -->
+        <div class="match-detail" id="match-detail" hidden>
+          <div class="match-detail-card" role="dialog" aria-modal="true" aria-labelledby="md-title">
+            <button class="match-detail-close" id="match-detail-close" data-match-close data-nav type="button" title="إغلاق">✕</button>
+            <span class="match-status" id="md-status">مباشر</span>
+            <h3 id="md-title">—</h3>
+            <div class="md-score" id="md-score">—</div>
+            <p class="md-meta" id="md-meta">—</p>
+            <p class="md-hint">اختر القناة الناقلة على beIN:</p>
+            <div class="md-channels" id="md-channels"></div>
+            <div class="md-actions">
+              <button class="btn-primary" id="md-bein" data-md-bein data-nav type="button">📺 كل قنوات beIN</button>
+              <button class="btn-ghost" data-match-close data-nav type="button">إغلاق</button>
+            </div>
+          </div>
         </div>
       </section>
 

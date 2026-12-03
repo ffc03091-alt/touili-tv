@@ -23,11 +23,18 @@ const state = {
   startHandler: null,
   stageMode: 'split',
   quickQuality: 'all',
-  rawCache: {}
+  rawCache: {},
+  matchesDay: 'today',
+  matches: {},
+  matchesMeta: {},
+  matchesBusy: '',
+  matchesError: '',
+  matchSel: ''
 };
 
 const VIEW_TITLES = {
   home: ['الرئيسية', 'كل القنوات في مكان واحد'],
+  matches: ['جدول المباريات', 'مباريات اليوم مباشرة على beIN'],
   channels: ['جميع القنوات', 'تصفّح كل القنوات المتاحة'],
   favorites: ['المفضلة', 'قنواتك المحفوظة'],
   recent: ['آخر المشاهدة', 'آخر القنوات التي شاهدتها'],
@@ -492,6 +499,230 @@ function renderSearch() {
   found.forEach((ch) => grid.appendChild(channelCard(ch)));
 }
 
+/* ---------- جدول المباريات (Fabor TV) ---------- */
+const MATCH_DAYS = [['yesterday', 'الأمس'], ['today', 'اليوم'], ['tomorrow', 'الغد']];
+const MATCH_DAY_LABEL = Object.fromEntries(MATCH_DAYS);
+const MATCH_STORE = 'touili.matches';
+const MATCH_REMOTE = 'https://touili-tv-909018.touili-tv-2026.workers.dev/matches';
+
+function matchApi(day) {
+  const local = /(^|\.)workers\.dev$/.test(location.hostname);
+  return `${local ? '/matches' : MATCH_REMOTE}?day=${encodeURIComponent(day)}`;
+}
+function matchCacheAll() {
+  try {
+    const v = JSON.parse(localStorage.getItem(MATCH_STORE) || '{}');
+    return v && typeof v === 'object' && !Array.isArray(v) ? v : {};
+  } catch (e) { return {}; }
+}
+function matchCacheSet(day, data) {
+  try {
+    const all = matchCacheAll();
+    all[day] = { at: Date.now(), data };
+    const trimmed = {};
+    ['yesterday', 'today', 'tomorrow'].forEach((k) => { if (all[k]) trimmed[k] = all[k]; });
+    localStorage.setItem(MATCH_STORE, JSON.stringify(trimmed));
+  } catch (e) { /* stockage indisponible */ }
+}
+function matchesFor(day) {
+  if (state.matches[day]) return state.matches[day];
+  const hit = matchCacheAll()[day];
+  if (hit && hit.data) {
+    state.matches[day] = hit.data;
+    state.matchesMeta[day] = hit.at || 0;
+    return hit.data;
+  }
+  return null;
+}
+function loadMatches(day = state.matchesDay, force = false) {
+  const key = MATCH_DAY_LABEL[day] ? day : 'today';
+  const data = matchesFor(key);
+  const at = state.matchesMeta[key] || 0;
+  const live = !!(data && (data.matches || []).some((m) => m.status === 'live'));
+  if (!force && data && Date.now() - at < (live ? 25000 : 60000)) return;
+  if (state.matchesBusy === key) return;
+  state.matchesBusy = key;
+  if (state.view === 'matches' && state.matchesDay === key && !data) renderMatches();
+  fetch(matchApi(key), { cache: 'no-store' })
+    .then((res) => { if (!res.ok) throw new Error(`HTTP ${res.status}`); return res.json(); })
+    .then((json) => {
+      if (!json || !Array.isArray(json.matches)) throw new Error('bad payload');
+      state.matches[key] = json;
+      state.matchesMeta[key] = Date.now();
+      state.matchesError = '';
+      matchCacheSet(key, json);
+      if (state.view === 'matches' && state.matchesDay === key) renderMatches();
+    })
+    .catch(() => {
+      state.matchesError = 'تعذّر تحميل جدول المباريات — تحقّق من الاتصال أو أعد المحاولة.';
+      if (state.view === 'matches' && state.matchesDay === key) renderMatches();
+    })
+    .finally(() => { if (state.matchesBusy === key) state.matchesBusy = ''; });
+}
+function matchStatusLabel(m) {
+  if (!m) return '';
+  if (m.status === 'live') return 'مباشر';
+  if (m.status === 'finished') return 'انتهت';
+  if (m.status === 'soon') return 'بعد قليل';
+  if (m.status === 'not-started') return 'لم تبدأ';
+  return m.statusText || '—';
+}
+function teamName(m, i) {
+  return (m && m.teams && m.teams[i] && m.teams[i].name) || '—';
+}
+function teamArt(m, i) {
+  const box = make('span', 'match-art');
+  const t = m && m.teams && m.teams[i];
+  if (t && t.logo) {
+    const img = document.createElement('img');
+    img.src = t.logo;
+    img.alt = t.name || '';
+    img.loading = 'lazy';
+    img.addEventListener('error', () => { img.remove(); }, { once: true });
+    box.appendChild(img);
+  }
+  return box;
+}
+function matchCard(m) {
+  const card = make('button', `match-card ${m.status}`, { nav: true, dataset: { match: m.id } });
+  card.type = 'button';
+  const head = make('span', 'match-head');
+  head.appendChild(make('span', 'match-status', { text: matchStatusLabel(m) }));
+  if (m.tour) head.appendChild(make('span', 'match-tour', { text: m.tour }));
+  card.appendChild(head);
+
+  const row = make('div', 'match-row');
+  const home = make('div', 'match-team');
+  home.appendChild(teamArt(m, 0));
+  home.appendChild(make('b', null, { text: teamName(m, 0) }));
+  const away = make('div', 'match-team');
+  away.appendChild(teamArt(m, 1));
+  away.appendChild(make('b', null, { text: teamName(m, 1) }));
+
+  const mid = make('div', 'match-mid');
+  if (m.status === 'finished' || m.status === 'live') {
+    const score = m.score ? `${m.score[0]} - ${m.score[1]}` : '—';
+    mid.appendChild(make('b', 'match-score', { text: score }));
+    mid.appendChild(make('span', 'match-time', { text: m.time || '' }));
+  } else {
+    mid.appendChild(make('b', 'match-time big', { text: m.time || '--:--' }));
+    mid.appendChild(make('span', 'match-time', { text: m.status === 'soon' ? 'بعد قليل' : 'لم تبدأ' }));
+  }
+  row.append(home, mid, away);
+  card.appendChild(row);
+  return card;
+}
+const PREFERRED_BEIN = [
+  'bein-558210', 'bein-558212', 'bein-558214', 'bein-558216', 'bein-558218',
+  'bein-558220', 'bein-558222', 'bein-558224', 'bein-558226', 'bein-558206', 'bein-558208'
+];
+function beinChips(target, limit = 10, compact = false) {
+  if (!target) return;
+  target.replaceChildren();
+  const lib = beinChannels();
+  const byId = new Map(lib.map((c) => [c.id, c]));
+  let list = PREFERRED_BEIN.map((id) => byId.get(id)).filter(Boolean).slice(0, limit);
+  if (list.length < limit) {
+    const extra = lib.filter((c) => !list.includes(c) && beinQuality(c) === 'HD');
+    list = list.concat(extra.slice(0, limit - list.length));
+  }
+  list.forEach((ch) => {
+    const b = make('button', 'bein-chip', { nav: true, dataset: { ch: ch.id } });
+    b.type = 'button';
+    if (compact) b.classList.add('compact');
+    b.appendChild(logoNode(ch, 'chip-logo'));
+    const label = ch.name.replace(/^\|?AR\|\s*/i, '').replace(/\s+/g, ' ').trim();
+    b.appendChild(make('span', null, { text: label }));
+    target.appendChild(b);
+  });
+  if (!list.length) target.appendChild(emptyState('لا توجد قنوات beIN متاحة حالياً.'));
+}
+function renderMatches() {
+  const previous = document.activeElement;
+  const keepTab = previous && previous.dataset ? previous.dataset.mday : '';
+  const keepMatch = previous && previous.dataset ? previous.dataset.match : '';
+
+  const tabs = $('#matches-tabs');
+  if (tabs) {
+    tabs.replaceChildren();
+    MATCH_DAYS.forEach(([key, label]) => {
+      const b = make('button', `match-tab${state.matchesDay === key ? ' active' : ''}`, {
+        text: label, nav: true, dataset: { mday: key }
+      });
+      b.type = 'button';
+      tabs.appendChild(b);
+    });
+    if (keepTab) tabs.querySelector(`[data-mday="${state.matchesDay}"]`)?.focus({ preventScroll: true });
+  }
+  /* Les puces beIN ne changent pas : on ne les reconstruit pas (focus TV stable). */
+  const bein = $('#matches-bein');
+  if (bein && !bein.children.length) beinChips(bein, 10);
+
+  const listEl = $('#matches-list');
+  if (!listEl) return;
+  listEl.replaceChildren();
+  const data = matchesFor(state.matchesDay);
+  const matches = (data && data.matches) || [];
+  if ($('#matches-count')) $('#matches-count').textContent = `${matches.length} مباراة`;
+  if ($('#matches-updated')) {
+    $('#matches-updated').classList.toggle('error', !!state.matchesError);
+    $('#matches-updated').textContent = state.matchesError
+      ? state.matchesError
+      : data
+        ? `آخر تحديث ${fmt(data.updated || Date.now())} · المصدر Fabor TV`
+        : state.matchesBusy ? 'جاري تحميل المباريات…' : '—';
+  }
+  if (!matches.length) {
+    listEl.appendChild(emptyState(state.matchesBusy
+      ? 'جاري تحميل جدول المباريات…'
+      : 'لا توجد مباريات في هذا اليوم حالياً.'));
+    return;
+  }
+  matches.forEach((m) => listEl.appendChild(matchCard(m)));
+  if (keepMatch) listEl.querySelector(`[data-match="${keepMatch}"]`)?.focus({ preventScroll: true });
+}
+function renderMatchDetail(m) {
+  if (!m) return;
+  if ($('#md-status')) {
+    $('#md-status').textContent = matchStatusLabel(m);
+    $('#md-status').className = `match-status ${m.status}`;
+  }
+  if ($('#md-title')) $('#md-title').textContent = `${teamName(m, 0)} × ${teamName(m, 1)}`;
+  if ($('#md-score')) {
+    $('#md-score').textContent = (m.status === 'finished' || m.status === 'live')
+      ? (m.score ? `${m.score[0]} - ${m.score[1]}` : '—')
+      : (m.time || '--:--');
+  }
+  if ($('#md-meta')) {
+    const parts = [MATCH_DAY_LABEL[state.matchesDay] || '', m.time || '', matchStatusLabel(m)];
+    if (m.tour) parts.push(m.tour);
+    $('#md-meta').textContent = parts.filter(Boolean).join(' · ');
+  }
+  beinChips($('#md-channels'), 8, true);
+}
+function openMatchDetail(id) {
+  const data = matchesFor(state.matchesDay);
+  const m = data && (data.matches || []).find((x) => x.id === id);
+  if (!m) return;
+  state.matchSel = id;
+  renderMatchDetail(m);
+  const box = $('#match-detail');
+  if (box) {
+    box.hidden = false;
+    requestAnimationFrame(() => $('#match-detail-close')?.focus({ preventScroll: true }));
+  }
+}
+function closeMatchDetail() {
+  const box = $('#match-detail');
+  if (box) box.hidden = true;
+  state.matchSel = '';
+}
+function openBeinChannels() {
+  closeMatchDetail();
+  state.activeCat = 'bein';
+  showView('channels');
+}
+
 /* ---------- الإعدادات ---------- */
 function renderSettings() {
   const s = loadSettings();
@@ -815,8 +1046,9 @@ function renderGuide() { /* الواجهة الجديدة لا تعرض جدول
 
 /* ---------- التنقّل ---------- */
 function navItems() {
+  const detail = $('#match-detail');
   const intro = $('#intro');
-  const scope = (intro && !intro.hidden) ? intro : $('#app-shell');
+  const scope = (detail && !detail.hidden) ? detail : (intro && !intro.hidden) ? intro : $('#app-shell');
   if (!scope) return [];
   return $$('[data-nav]', scope).filter((el) => {
     if (el.disabled || el.hidden) return false;
@@ -880,6 +1112,7 @@ function renderCurrent() {
   else if (state.view === 'channels') renderChannels();
   else if (state.view === 'favorites') renderFavorites();
   else if (state.view === 'recent') renderRecent();
+  else if (state.view === 'matches') { renderMatches(); loadMatches(); }
   else if (state.view === 'search') renderSearch();
   else if (state.view === 'xtream') xtRender();
   else if (state.view === 'player' && !state.current && $('#stage-error')) {
@@ -898,6 +1131,8 @@ function onKeyDown(e) {
 
   if (e.key === 'Escape') {
     e.preventDefault();
+    const detail = $('#match-detail');
+    if (detail && !detail.hidden) { closeMatchDetail(); showView('matches'); return; }
     if (introOpen) { xtHideIntro(); return; }
     if (state.view === 'player' && state.stageMode === 'full') { setStageMode('split'); return; }
     if (native) e.target.blur();
@@ -923,6 +1158,8 @@ function onKeyDown(e) {
     e.preventDefault();
     if (e.target.dataset.fav) toggleFav(e.target.dataset.fav);
     else if (e.target.dataset.ch) tune(e.target.dataset.ch);
+    else if (e.target.dataset.match) openMatchDetail(e.target.dataset.match);
+    else if (e.target.dataset.mday) { state.matchesDay = e.target.dataset.mday; renderMatches(); loadMatches(state.matchesDay); }
     else if (e.target.dataset.view) showView(e.target.dataset.view);
     else if (e.target.dataset.cat) { state.activeCat = e.target.dataset.cat; showView('channels'); }
     return;
@@ -936,18 +1173,25 @@ function onKeyDown(e) {
   if (e.key === 'h' || e.key === 'H') showView('home');
   else if (e.key === 'l' || e.key === 'L') showView('player');
   else if (e.key === 'c' || e.key === 'C') showView('channels');
-  else if (e.key === 'g' || e.key === 'G') showView('channels');
+  else if (e.key === 'g' || e.key === 'G') showView('matches');
   else if (e.key === 's' || e.key === 'S') showView('search');
   else if (e.key === 'x' || e.key === 'X') showView('xtream');
 }
 function onDocumentClick(e) {
+  if (e.target.id === 'match-detail') { closeMatchDetail(); return; }
   if (e.target.closest('[data-fav]')) { toggleFav(e.target.closest('[data-fav]').dataset.fav); return; }
+  if (e.target.closest('[data-match-close]')) { closeMatchDetail(); return; }
+  if (e.target.closest('[data-md-bein]')) { openBeinChannels(); return; }
+  const mday = e.target.closest('[data-mday]');
+  if (mday) { state.matchesDay = mday.dataset.mday; renderMatches(); loadMatches(state.matchesDay); return; }
+  const match = e.target.closest('[data-match]');
+  if (match) { openMatchDetail(match.dataset.match); return; }
   const cat = e.target.closest('[data-cat]');
   if (cat) { state.activeCat = cat.dataset.cat; showView('channels'); return; }
   const view = e.target.closest('[data-view]');
   if (view) { showView(view.dataset.view); return; }
   const ch = e.target.closest('[data-ch]');
-  if (ch) { tune(ch.dataset.ch); return; }
+  if (ch) { closeMatchDetail(); tune(ch.dataset.ch); return; }
 }
 
 /* ---------- الساعة ---------- */
@@ -965,6 +1209,7 @@ function onTick() {
     state.lastSlot = slot;
     renderCurrent();
   }
+  if (state.view === 'matches' && !document.hidden) loadMatches(state.matchesDay);
 }
 
 /* ---------- البدء ---------- */
@@ -989,7 +1234,8 @@ function init() {
 
   $('#btn-search')?.addEventListener('click', () => showView('search'));
   $('#btn-refresh')?.addEventListener('click', () => {
-    if (XT.base && XT.user) xtConnect(true);
+    if (state.view === 'matches') { loadMatches(state.matchesDay, true); toast('جاري تحديث المباريات'); }
+    else if (XT.base && XT.user) xtConnect(true);
     else { renderCurrent(); toast('تم تحديث القنوات'); }
   });
   $('#btn-settings')?.addEventListener('click', () => showView('settings'));
@@ -1051,6 +1297,7 @@ function init() {
   if ($('#ctrl-play')) $('#ctrl-play').textContent = '▶';
   if ($('#stage-error')) $('#stage-error').hidden = true;
   showView('home');
+  setTimeout(() => loadMatches('today'), 2200);
   setInterval(rotateHero, 7000);
   setInterval(onTick, 30000);
   setTimeout(() => $('#loading-screen')?.classList.add('done'), 850);
