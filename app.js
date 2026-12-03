@@ -27,6 +27,7 @@ const state = {
   matchesDay: 'today',
   matches: {},
   matchesMeta: {},
+  matchesSig: {},
   matchesBusy: '',
   matchesError: '',
   matchSel: ''
@@ -539,7 +540,7 @@ function loadMatches(day = state.matchesDay, force = false) {
   const data = matchesFor(key);
   const at = state.matchesMeta[key] || 0;
   const live = !!(data && (data.matches || []).some((m) => m.status === 'live'));
-  if (!force && data && Date.now() - at < (live ? 25000 : 60000)) return;
+  if (!force && data && Date.now() - at < (live ? 20000 : 30000)) return;
   if (state.matchesBusy === key) return;
   state.matchesBusy = key;
   if (state.view === 'matches' && state.matchesDay === key && !data) renderMatches();
@@ -547,11 +548,23 @@ function loadMatches(day = state.matchesDay, force = false) {
     .then((res) => { if (!res.ok) throw new Error(`HTTP ${res.status}`); return res.json(); })
     .then((json) => {
       if (!json || !Array.isArray(json.matches)) throw new Error('bad payload');
+      const sig = JSON.stringify((json.matches || []).map((m) => [m.id, m.status, m.time, m.statusText, m.score]));
+      const changed = state.matchesSig[key] !== sig;
       state.matches[key] = json;
       state.matchesMeta[key] = Date.now();
+      state.matchesSig[key] = sig;
       state.matchesError = '';
       matchCacheSet(key, json);
-      if (state.view === 'matches' && state.matchesDay === key) renderMatches();
+      if (state.view === 'matches' && state.matchesDay === key) {
+        if (changed) renderMatches();
+        else updateMatchesNote(json);
+      }
+      const box = $('#match-detail');
+      if (state.matchSel && box && !box.hidden) {
+        const m = (json.matches || []).find((x) => x.id === state.matchSel);
+        if (m) renderMatchDetail(m);
+        else closeMatchDetail();
+      }
     })
     .catch(() => {
       state.matchesError = 'تعذّر تحميل جدول المباريات — تحقّق من الاتصال أو أعد المحاولة.';
@@ -637,6 +650,16 @@ function beinChips(target, limit = 10, compact = false) {
   });
   if (!list.length) target.appendChild(emptyState('لا توجد قنوات beIN متاحة حالياً.'));
 }
+function updateMatchesNote(data) {
+  const el = $('#matches-updated');
+  if (!el) return;
+  el.classList.toggle('error', !!state.matchesError);
+  el.textContent = state.matchesError
+    ? state.matchesError
+    : data
+      ? `آخر تحديث ${fmt(data.updated || Date.now())} · المصدر Fabor TV`
+      : state.matchesBusy ? 'جاري تحميل المباريات…' : '—';
+}
 function renderMatches() {
   const previous = document.activeElement;
   const keepTab = previous && previous.dataset ? previous.dataset.mday : '';
@@ -664,14 +687,7 @@ function renderMatches() {
   const data = matchesFor(state.matchesDay);
   const matches = (data && data.matches) || [];
   if ($('#matches-count')) $('#matches-count').textContent = `${matches.length} مباراة`;
-  if ($('#matches-updated')) {
-    $('#matches-updated').classList.toggle('error', !!state.matchesError);
-    $('#matches-updated').textContent = state.matchesError
-      ? state.matchesError
-      : data
-        ? `آخر تحديث ${fmt(data.updated || Date.now())} · المصدر Fabor TV`
-        : state.matchesBusy ? 'جاري تحميل المباريات…' : '—';
-  }
+  updateMatchesNote(data);
   if (!matches.length) {
     listEl.appendChild(emptyState(state.matchesBusy
       ? 'جاري تحميل جدول المباريات…'
@@ -698,7 +714,8 @@ function renderMatchDetail(m) {
     if (m.tour) parts.push(m.tour);
     $('#md-meta').textContent = parts.filter(Boolean).join(' · ');
   }
-  beinChips($('#md-channels'), 8, true);
+  const chips = $('#md-channels');
+  if (chips && !chips.children.length) beinChips(chips, 8, true);
 }
 function openMatchDetail(id) {
   const data = matchesFor(state.matchesDay);
@@ -1209,7 +1226,7 @@ function onTick() {
     state.lastSlot = slot;
     renderCurrent();
   }
-  if (state.view === 'matches' && !document.hidden) loadMatches(state.matchesDay);
+  if (!document.hidden && (state.view === 'matches' || matchesFor(state.matchesDay))) loadMatches(state.matchesDay);
 }
 
 /* ---------- البدء ---------- */
