@@ -540,7 +540,7 @@ function loadMatches(day = state.matchesDay, force = false) {
   const data = matchesFor(key);
   const at = state.matchesMeta[key] || 0;
   const live = !!(data && (data.matches || []).some((m) => m.status === 'live'));
-  if (!force && data && Date.now() - at < (live ? 20000 : 30000)) return;
+  if (!force && data && Date.now() - at < (live ? 15000 : 25000)) return;
   if (state.matchesBusy === key) return;
   state.matchesBusy = key;
   if (state.view === 'matches' && state.matchesDay === key && !data) renderMatches();
