@@ -555,6 +555,7 @@ function loadMatches(day = state.matchesDay, force = false) {
       state.matchesSig[key] = sig;
       state.matchesError = '';
       matchCacheSet(key, json);
+      if (state.matchesBusy === key) state.matchesBusy = '';
       if (state.view === 'matches' && state.matchesDay === key) {
         if (changed) renderMatches();
         else updateMatchesNote(json);
@@ -568,6 +569,7 @@ function loadMatches(day = state.matchesDay, force = false) {
     })
     .catch(() => {
       state.matchesError = 'تعذّر تحميل جدول المباريات — تحقّق من الاتصال أو أعد المحاولة.';
+      if (state.matchesBusy === key) state.matchesBusy = '';
       if (state.view === 'matches' && state.matchesDay === key) renderMatches();
     })
     .finally(() => { if (state.matchesBusy === key) state.matchesBusy = ''; });
