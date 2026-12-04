@@ -1121,6 +1121,10 @@ function openMedia(item, skipDetail = false) {
   state.mediaSel = item;
   const box = $('#movie-detail');
   if (!box) return;
+  if (box.hidden) {
+    const from = document.activeElement;
+    state.mediaReturnFocus = from && from !== document.body ? from : null;
+  }
   box.hidden = false;
 
   if ($('#mv-backdrop')) {
@@ -1174,6 +1178,12 @@ function closeMedia() {
   const box = $('#movie-detail');
   if (box) box.hidden = true;
   state.mediaSel = null;
+  const back = state.mediaReturnFocus;
+  state.mediaReturnFocus = null;
+  if (back && back.isConnected && !back.closest('[hidden]') && back.getBoundingClientRect().width > 0) {
+    back.focus({ preventScroll: true });
+    back.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
+  }
 }
 function renderSimilar(item) {
   const row = $('#mv-similar');
