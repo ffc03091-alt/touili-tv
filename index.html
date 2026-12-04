@@ -1,219 +1,495 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl">
+<html lang="en" dir="ltr">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#07040f">
-  <title>Touili.TV — كل القنوات في مكان واحد</title>
-  <meta name="description" content="Touili.TV — تجربة IPTV فاخرة لشاشات أندرويد تي في.">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#0a0a0a">
+  <title>Mouad TV — Premium Streaming</title>
+  <meta name="description" content="Mouad TV — cinema, series, anime and live TV in one premium experience.">
   <link rel="icon" href="assets/logo.png" type="image/png">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
 
-  <!-- رمز العلامة: تلفاز بداخله زر تشغيل -->
   <svg class="svg-defs" aria-hidden="true">
-    <symbol id="tv-logo" viewBox="0 0 64 64">
-      <defs>
-        <linearGradient id="lg" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stop-color="#c084fc"/>
-          <stop offset="1" stop-color="#7c3aed"/>
-        </linearGradient>
-      </defs>
-      <rect x="4" y="10" width="56" height="40" rx="10" fill="url(#lg)"/>
-      <rect x="9" y="15" width="46" height="30" rx="6" fill="#0b0616"/>
-      <path d="M26 22 L42 30 L26 38 Z" fill="#e9d5ff"/>
-      <path d="M22 52 h20" stroke="#a855f7" stroke-width="4" stroke-linecap="round"/>
-    </symbol>
+    <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 11.2 12 4l9 7.2V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1v-8.8Z"/></symbol>
+    <symbol id="i-discover" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="m15.6 8.4-2 5.2-5.2 2 2-5.2 5.2-2Z"/></symbol>
+    <symbol id="i-movie" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="M7 4.5v15M17 4.5v15M3 9h4M3 15h4M17 9h4M17 15h4"/></symbol>
+    <symbol id="i-tv" viewBox="0 0 24 24"><rect x="2.5" y="5" width="19" height="13" rx="2.5"/><path d="M8 21h8M12 18v3"/></symbol>
+    <symbol id="i-anime" viewBox="0 0 24 24"><path d="m12 3 1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3Z"/><path d="m18.5 15 .8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8.8-2.2Z"/></symbol>
+    <symbol id="i-live" viewBox="0 0 24 24"><path d="M7.8 7.8a6 6 0 0 0 0 8.4M16.2 7.8a6 6 0 0 1 0 8.4M4.8 4.8a10 10 0 0 0 0 14.4M19.2 4.8a10 10 0 0 1 0 14.4"/><circle cx="12" cy="12" r="2.2"/></symbol>
+    <symbol id="i-sport" viewBox="0 0 24 24"><path d="M7 4h10v3a5 5 0 0 1-10 0V4Z"/><path d="M17 6h3v2a4 4 0 0 1-4 4M7 6H4v2a4 4 0 0 0 4 4M12 12v5M8 21h8M9 17h6"/></symbol>
+    <symbol id="i-list" viewBox="0 0 24 24"><path d="M6 4h12a2 2 0 0 1 2 2v15l-8-4-8 4V6a2 2 0 0 1 2-2Z"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-2.8 2.8-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6v.2h-4V21a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1L4.2 17l.1-.1a1.7 1.7 0 0 0 .3-1.9A1.7 1.7 0 0 0 3 14H2.8v-4H3a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9L4.2 7 7 4.2l.1.1a1.7 1.7 0 0 0 1.9.3A1.7 1.7 0 0 0 10 3v-.2h4V3a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1L19.8 7l-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.6 1h.2v4H21a1.7 1.7 0 0 0-1.6 1Z"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m16.2 16.2 4.3 4.3"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 6.1M20 4v7h-7"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5 19 12 8 18.5v-13Z"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
   </svg>
 
-  <!-- ===================== شاشة التحميل ===================== -->
   <div class="loading-screen" id="loading-screen">
     <div class="loading-inner">
-      <div class="loading-logo">
-        <img src="assets/logo.png" alt="">
-      </div>
-      <div class="loading-ring"><i></i></div>
-      <h1>Touili<em>.TV</em></h1>
-      <p>جاري تحميل القنوات…</p>
+      <div class="loading-mark">M</div>
+      <h1>MOUAD<span>TV</span></h1>
+      <div class="loading-line"><i></i></div>
+      <p>Preparing your cinema…</p>
     </div>
   </div>
 
   <div class="app-shell" id="app-shell">
 
-    <!-- ===================== القائمة الجانبية ===================== -->
-    <aside class="sidebar">
+    <aside class="sidebar" id="sidebar">
       <div class="brand">
-        <svg class="brand-icon"><use href="#tv-logo"></use></svg>
-        <div class="brand-text">Touili<em>.TV</em><small>IPTV PREMIUM</small></div>
+        <span class="brand-mark">M</span>
+        <div class="brand-text">
+          <b>MOUAD<span>TV</span></b>
+          <small>PREMIUM STREAMING</small>
+        </div>
       </div>
 
       <nav class="side-nav" id="side-nav">
-        <button class="side-item active" data-view="home" data-nav><span class="si">⌂</span>الرئيسية</button>
-        <button class="side-item" data-view="matches" data-nav><span class="si">⚽</span>المباريات</button>
-        <button class="side-item" data-view="channels" data-nav><span class="si">▦</span>جميع القنوات</button>
-        <button class="side-item" data-view="favorites" data-nav><span class="si">♥</span>المفضلة</button>
-        <button class="side-item" data-view="recent" data-nav><span class="si">◷</span>آخر المشاهدة</button>
-        <button class="side-item" data-view="xtream" data-nav><span class="si">▤</span>قنواتي Xtream</button>
+        <button class="side-item active" data-view="home" data-nav>
+          <svg class="ic"><use href="#i-home"></use></svg><span>Home</span>
+        </button>
+        <button class="side-item" data-view="discover" data-nav>
+          <svg class="ic"><use href="#i-discover"></use></svg><span>Discover</span>
+        </button>
+        <button class="side-item" data-view="movies" data-nav>
+          <svg class="ic"><use href="#i-movie"></use></svg><span>Movies</span>
+        </button>
+        <button class="side-item" data-view="tv" data-nav>
+          <svg class="ic"><use href="#i-tv"></use></svg><span>TV Shows</span>
+        </button>
+        <button class="side-item" data-view="anime" data-nav>
+          <svg class="ic"><use href="#i-anime"></use></svg><span>Anime</span>
+        </button>
+        <button class="side-item" data-view="channels" data-nav>
+          <svg class="ic"><use href="#i-live"></use></svg><span>Live TV</span>
+        </button>
+        <button class="side-item" data-view="matches" data-nav>
+          <svg class="ic"><use href="#i-sport"></use></svg><span>Matches</span>
+        </button>
+        <button class="side-item" data-view="mylist" data-nav>
+          <svg class="ic"><use href="#i-list"></use></svg><span>My List</span>
+        </button>
         <div class="side-sep"></div>
-        <button class="side-item" data-view="settings" data-nav><span class="si">⚙</span>الإعدادات</button>
-        <button class="side-item" data-view="about" data-nav><span class="si">ⓘ</span>حول التطبيق</button>
+        <button class="side-item" data-view="settings" data-nav>
+          <svg class="ic"><use href="#i-settings"></use></svg><span>Settings</span>
+        </button>
       </nav>
 
       <div class="side-foot">
-        <span class="online-dot"></span>
-        <span id="side-count">10 قنوات متاحة</span>
-        <small>v1.0 · Android TV</small>
+        <div class="profile">
+          <span class="avatar">M</span>
+          <div><b>Profile 1</b><small>Standard</small></div>
+        </div>
+        <div class="side-status"><span class="online-dot"></span><span id="side-count">0 channels</span></div>
       </div>
     </aside>
 
-    <!-- ===================== المحتوى الرئيسي ===================== -->
     <main class="main">
 
       <header class="topbar">
         <div class="page-title">
-          <span id="crumb">الرئيسية</span>
-          <small id="crumb-sub">كل القنوات في مكان واحد</small>
+          <span id="crumb">Home</span>
+          <small id="crumb-sub">Featured movies, series and live TV</small>
         </div>
         <div class="top-actions">
-          <span class="live-pill"><i></i><b id="live-count">10</b> مباشر</span>
-          <button class="icon-btn code-btn" id="btn-code" data-nav title="رمز IPTV">#</button>
-          <button class="icon-btn" id="btn-search" data-nav title="بحث">⌕</button>
-          <button class="icon-btn" id="btn-refresh" data-nav title="تحديث">⟳</button>
-          <button class="icon-btn" id="btn-settings" data-nav title="الإعدادات">⚙</button>
-          <div class="clock"><b id="clock-time">--:--</b><small id="clock-date">—</small></div>
+          <span class="live-pill"><i></i><b id="live-count">0</b> LIVE</span>
+          <button class="icon-btn code-btn" id="btn-code" data-nav title="Provider code">#</button>
+          <button class="icon-btn" id="btn-search" data-nav title="Search">
+            <svg class="ic"><use href="#i-search"></use></svg>
+          </button>
+          <button class="icon-btn" id="btn-refresh" data-nav title="Refresh">
+            <svg class="ic"><use href="#i-refresh"></use></svg>
+          </button>
+          <button class="icon-btn" id="btn-settings" data-nav title="Settings">
+            <svg class="ic"><use href="#i-settings"></use></svg>
+          </button>
+          <div class="clock"><b id="clock-time">--:--</b><small id="clock-date">--</small></div>
         </div>
       </header>
 
-      <!-- ---------- الرئيسية ---------- -->
+      <!-- ===================== HOME ===================== -->
       <section class="screen" id="screen-home">
-        <div class="hero slide-0" id="hero">
+        <section class="hero" id="hero">
           <div class="hero-shade"></div>
           <div class="hero-content">
-            <span class="kicker">Touili.TV · مباشر الآن</span>
-            <h2 id="hero-title">ملعب الليلة</h2>
-            <p id="hero-desc">كل القنوات في مكان واحد</p>
+            <span class="kicker" id="hero-kicker">MOUAD TV</span>
+            <h1 id="hero-title">Tonight on Mouad TV</h1>
+            <div class="hero-meta" id="hero-meta"></div>
+            <p id="hero-desc">Cinema, series, anime and live TV — curated for your screen.</p>
             <div class="hero-actions">
-              <button class="btn-primary" id="hero-play" data-nav>▶ شاهد الآن</button>
-              <button class="btn-ghost" id="hero-more" data-nav>تصفح القنوات</button>
+              <button class="btn-primary" id="hero-main-play" data-hero-play data-nav>
+                <svg class="ic"><use href="#i-play"></use></svg> Play
+              </button>
+              <button class="btn-ghost" id="hero-main-info" data-hero-info data-nav>
+                <svg class="ic"><use href="#i-info"></use></svg> More Info
+              </button>
             </div>
-            <div class="hero-dots" id="hero-dots"><i class="on"></i><i></i><i></i></div>
+            <div class="hero-dots" id="hero-dots"></div>
           </div>
-        </div>
+        </section>
 
-        <div class="sect">
-          <div class="sect-head"><h3>الفئات</h3><button class="link" data-view="channels" data-nav>عرض الكل ←</button></div>
-          <div class="cat-grid" id="home-cats"></div>
-        </div>
+        <div class="rows">
+          <section class="row-section" id="continue-section" hidden>
+            <div class="row-head">
+              <h2>Continue Watching</h2>
+              <button class="link" id="clear-continue" data-clear-continue data-nav type="button">Clear</button>
+            </div>
+            <div class="row-scroll" id="home-continue"></div>
+          </section>
 
-        <div class="sect">
-          <div class="sect-head"><h3>أشهر القنوات</h3><button class="link" data-view="channels" data-nav>كل القنوات ←</button></div>
-          <div class="channel-row" id="popular-row"></div>
+          <section class="row-section">
+            <div class="row-head">
+              <h2>Trending Now</h2>
+              <button class="link" data-view="discover" data-nav type="button">View all <svg class="ic"><use href="#i-chevron"></use></svg></button>
+            </div>
+            <div class="row-scroll" id="home-trending"></div>
+          </section>
+
+          <section class="row-section">
+            <div class="row-head">
+              <h2>Popular Series</h2>
+              <button class="link" data-view="tv" data-nav type="button">View all <svg class="ic"><use href="#i-chevron"></use></svg></button>
+            </div>
+            <div class="row-scroll" id="home-popular-tv"></div>
+          </section>
+
+          <section class="row-section">
+            <div class="row-head">
+              <h2>Anime Spotlight</h2>
+              <button class="link" data-view="anime" data-nav type="button">View all <svg class="ic"><use href="#i-chevron"></use></svg></button>
+            </div>
+            <div class="row-scroll" id="home-anime"></div>
+          </section>
+
+          <section class="row-section">
+            <div class="row-head">
+              <h2>Live TV</h2>
+              <button class="link" data-view="channels" data-cat="bein" data-nav type="button">All channels <svg class="ic"><use href="#i-chevron"></use></svg></button>
+            </div>
+            <div class="row-scroll" id="home-live"></div>
+          </section>
+
+          <section class="row-section">
+            <div class="row-head">
+              <h2>Matches</h2>
+              <button class="link" data-view="matches" data-nav type="button">Fixtures <svg class="ic"><use href="#i-chevron"></use></svg></button>
+            </div>
+            <div class="row-scroll" id="home-matches"></div>
+          </section>
         </div>
       </section>
 
-      <!-- ---------- جدول المباريات ---------- -->
-      <section class="screen" id="screen-matches" hidden>
-        <div class="matches-head">
-          <div class="match-tabs" id="matches-tabs" role="tablist"></div>
-          <span class="count-note" id="matches-updated">—</span>
-        </div>
-
-        <div class="sect">
-          <div class="sect-head">
-            <h3>beIN مباشر</h3>
-            <button class="link" data-view="channels" data-cat="bein" data-nav type="button">كل قنوات beIN ←</button>
+      <!-- ===================== DISCOVER ===================== -->
+      <section class="screen" id="screen-discover" hidden>
+        <div class="page-head">
+          <div>
+            <span class="eyebrow">EXPLORE</span>
+            <h1>Discover</h1>
+            <p class="page-sub">A curated mix of films, series and animation.</p>
           </div>
-          <div class="matches-bein" id="matches-bein"></div>
+          <span class="count-note" id="discover-count">0 titles</span>
         </div>
-
-        <div class="sect-head">
-          <h3>جدول المباريات</h3>
-          <span class="count-note" id="matches-count"></span>
-        </div>
-        <div class="matches-grid" id="matches-list"></div>
-
-        <!-- تفاصيل المباراة -->
-        <div class="match-detail" id="match-detail" hidden>
-          <div class="match-detail-card" role="dialog" aria-modal="true" aria-labelledby="md-title">
-            <button class="match-detail-close" id="match-detail-close" data-match-close data-nav type="button" title="إغلاق">✕</button>
-            <span class="match-status" id="md-status">مباشر</span>
-            <h3 id="md-title">—</h3>
-            <div class="md-score" id="md-score">—</div>
-            <p class="md-meta" id="md-meta">—</p>
-            <p class="md-hint">اختر القناة الناقلة على beIN:</p>
-            <div class="md-channels" id="md-channels"></div>
-            <div class="md-actions">
-              <button class="btn-primary" id="md-bein" data-md-bein data-nav type="button">📺 كل قنوات beIN</button>
-              <button class="btn-ghost" data-match-close data-nav type="button">إغلاق</button>
-            </div>
-          </div>
-        </div>
+        <div class="chips" id="discover-filters"></div>
+        <div class="chips subtle" id="discover-genres"></div>
+        <div class="catalog-grid" id="discover-grid"></div>
       </section>
 
-      <!-- ---------- جميع القنوات ---------- -->
+      <!-- ===================== MOVIES ===================== -->
+      <section class="screen" id="screen-movies" hidden>
+        <div class="page-head">
+          <div>
+            <span class="eyebrow">CINEMA</span>
+            <h1>Movies</h1>
+            <p class="page-sub">Blockbusters, award winners and hidden gems.</p>
+          </div>
+          <span class="count-note" id="movies-count">0 films</span>
+        </div>
+        <div class="chips subtle" id="movies-genres"></div>
+        <div class="catalog-grid" id="movies-grid"></div>
+      </section>
+
+      <!-- ===================== TV SHOWS ===================== -->
+      <section class="screen" id="screen-tv" hidden>
+        <div class="page-head">
+          <div>
+            <span class="eyebrow">SERIES</span>
+            <h1>TV Shows</h1>
+            <p class="page-sub">Binge-worthy stories, one episode at a time.</p>
+          </div>
+          <span class="count-note" id="tv-count">0 series</span>
+        </div>
+        <div class="chips subtle" id="tv-genres"></div>
+        <div class="catalog-grid" id="tv-grid"></div>
+      </section>
+
+      <!-- ===================== ANIME ===================== -->
+      <section class="screen" id="screen-anime" hidden>
+        <div class="page-head">
+          <div>
+            <span class="eyebrow">ANIMATION</span>
+            <h1>Anime</h1>
+            <p class="page-sub">Japanese animation and cinematic worlds.</p>
+          </div>
+          <span class="count-note" id="anime-count">0 titles</span>
+        </div>
+        <div class="chips subtle" id="anime-genres"></div>
+        <div class="catalog-grid" id="anime-grid"></div>
+      </section>
+
+      <!-- ===================== LIVE TV ===================== -->
       <section class="screen" id="screen-channels" hidden>
         <div class="channels-layout">
           <aside class="cat-rail" id="channel-cats"></aside>
           <div class="channels-main">
-            <div class="sect-head">
-              <h3 id="channels-title">جميع القنوات</h3>
-              <span class="count-note" id="channels-count">0 قناة</span>
+            <div class="page-head compact">
+              <div>
+                <span class="eyebrow">LIVE</span>
+                <h1 id="channels-title">Live TV</h1>
+              </div>
+              <span class="count-note" id="channels-count">0 channels</span>
             </div>
             <div class="channel-grid" id="channel-grid"></div>
           </div>
         </div>
       </section>
 
-      <!-- ---------- المفضلة ---------- -->
-      <section class="screen" id="screen-favorites" hidden>
-        <div class="sect-head"><h3>المفضلة</h3><span class="count-note" id="fav-count">0 قناة</span></div>
-        <div class="channel-grid" id="favorites-grid"></div>
+      <!-- ===================== MATCHES ===================== -->
+      <section class="screen" id="screen-matches" hidden>
+        <div class="page-head compact">
+          <div>
+            <span class="eyebrow">SPORT</span>
+            <h1>Matches</h1>
+            <p class="page-sub">Live scores and today’s fixtures.</p>
+          </div>
+          <span class="count-note" id="matches-updated">—</span>
+        </div>
+        <div class="match-tabs" id="matches-tabs" role="tablist"></div>
+
+        <div class="row-section">
+          <div class="row-head">
+            <h2>beIN Sports</h2>
+            <button class="link" data-view="channels" data-cat="bein" data-nav type="button">All beIN channels <svg class="ic"><use href="#i-chevron"></use></svg></button>
+          </div>
+          <div class="matches-bein" id="matches-bein"></div>
+        </div>
+
+        <div class="row-head">
+          <h2>Fixtures</h2>
+          <span class="count-note" id="matches-count"></span>
+        </div>
+        <div class="matches-grid" id="matches-list"></div>
+
+        <div class="match-detail" id="match-detail" hidden>
+          <div class="match-detail-card" role="dialog" aria-modal="true" aria-labelledby="md-title">
+            <button class="match-detail-close" id="match-detail-close" data-match-close data-nav type="button" title="Close">✕</button>
+            <span class="match-status" id="md-status">—</span>
+            <h3 id="md-title">—</h3>
+            <div class="md-score" id="md-score">—</div>
+            <p class="md-meta" id="md-meta">—</p>
+            <p class="md-hint">Choose a verified beIN channel:</p>
+            <div class="md-channels" id="md-channels"></div>
+            <div class="md-actions">
+              <button class="btn-primary" id="md-bein" data-md-bein data-nav type="button">Open beIN</button>
+              <button class="btn-ghost" data-match-close data-nav type="button">Close</button>
+            </div>
+          </div>
+        </div>
       </section>
 
-      <!-- ---------- آخر المشاهدة ---------- -->
-      <section class="screen" id="screen-recent" hidden>
-        <div class="sect-head"><h3>آخر المشاهدة</h3><button class="link" id="clear-recent" data-nav>مسح السجل</button></div>
-        <div class="channel-grid" id="recent-grid"></div>
+      <!-- ===================== MY LIST ===================== -->
+      <section class="screen" id="screen-mylist" hidden>
+        <div class="page-head">
+          <div>
+            <span class="eyebrow">SAVED</span>
+            <h1>My List</h1>
+            <p class="page-sub">Your films, series and favourite channels.</p>
+          </div>
+        </div>
+
+        <div class="row-head">
+          <h2>Films & Series</h2>
+          <span class="count-note" id="mylist-media-count">0 titles</span>
+        </div>
+        <div class="catalog-grid" id="mylist-media"></div>
+
+        <div class="row-head spaced">
+          <h2>Favourite Channels</h2>
+          <span class="count-note" id="mylist-channel-count">0 channels</span>
+        </div>
+        <div class="channel-grid" id="mylist-channels"></div>
       </section>
 
-      <!-- ---------- المشغل ---------- -->
+      <!-- ===================== SETTINGS ===================== -->
+      <section class="screen" id="screen-settings" hidden>
+        <div class="page-head">
+          <div>
+            <span class="eyebrow">PREFERENCES</span>
+            <h1>Settings</h1>
+            <p class="page-sub">Playback, provider and app preferences.</p>
+          </div>
+        </div>
+        <div class="settings-grid">
+          <div class="set-card">
+            <h4>Streaming quality</h4>
+            <p>Choose how Mouad TV loads live channels.</p>
+            <select id="set-quality" data-nav>
+              <option value="auto">Auto (recommended)</option>
+              <option value="high">High — 1080p</option>
+              <option value="medium">Medium — 720p</option>
+              <option value="low">Low — 480p</option>
+            </select>
+          </div>
+          <div class="set-card">
+            <h4>Content language</h4>
+            <p>Preferred language for channel metadata.</p>
+            <select id="set-lang" data-nav>
+              <option value="en">English</option>
+              <option value="ar">العربية</option>
+              <option value="fr">Français</option>
+            </select>
+          </div>
+          <div class="set-card">
+            <h4>Appearance</h4>
+            <p>Pure black or cinematic charcoal.</p>
+            <select id="set-theme" data-nav>
+              <option value="violet">Cinema charcoal</option>
+              <option value="dark">Pure black</option>
+            </select>
+          </div>
+          <div class="set-card">
+            <h4>Provider</h4>
+            <p>Connect an Xtream account for live channels.</p>
+            <div class="set-actions">
+              <button class="btn-primary small" data-view="xtream" data-nav type="button">Open provider</button>
+            </div>
+          </div>
+          <div class="set-card">
+            <h4>Network</h4>
+            <p class="net-line">Connection: <b id="net-type">—</b></p>
+            <p class="net-line">Status: <b id="net-online">—</b></p>
+            <p class="net-line">Version: <b>2.0</b></p>
+          </div>
+          <div class="set-card danger">
+            <h4>Reset app</h4>
+            <p>Clears favourites, history and saved settings on this device.</p>
+            <button class="btn-danger" id="reset-settings" data-nav>Reset everything</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===================== XTREAM / PROVIDER ===================== -->
+      <section class="screen" id="screen-xtream" hidden>
+        <div class="page-head compact">
+          <div>
+            <span class="eyebrow">PROVIDER</span>
+            <h1>Xtream account</h1>
+          </div>
+          <span class="count-note">4 built-in codes + custom</span>
+        </div>
+        <p class="xt-warning" id="xt-warning" hidden></p>
+        <div class="xt-form">
+          <label>Server URL<input id="xt-url" type="text" placeholder="http://provider.com:80" autocomplete="off" spellcheck="false"></label>
+          <label>Username<input id="xt-user" type="text" placeholder="username" autocomplete="off" spellcheck="false"></label>
+          <label>Password<input id="xt-pass" type="password" placeholder="••••••••" autocomplete="off" spellcheck="false"></label>
+          <label>Format<select id="xt-format"><option value="m3u8">M3U8 (recommended)</option><option value="ts">TS</option></select></label>
+          <div class="xt-actions">
+            <button class="btn-primary" id="xt-connect" data-nav>Connect</button>
+            <button class="btn-ghost" id="xt-clear" data-nav>Clear</button>
+          </div>
+        </div>
+        <div class="xt-codes-wrap"><span>Quick codes</span><div class="code-grid" id="xt-codes"></div><button class="link" id="xt-open-code" data-nav type="button">Enter a code</button></div>
+        <p class="xt-status" id="xt-status">No provider connected.</p>
+        <div class="xt-tools">
+          <input id="xt-filter" type="search" placeholder="Filter channels…" autocomplete="off">
+          <span id="xt-count">0 channels</span>
+        </div>
+        <div class="xt-list" id="xt-channels"></div>
+      </section>
+
+      <!-- ===================== ABOUT ===================== -->
+      <section class="screen" id="screen-about" hidden>
+        <div class="about-card">
+          <div class="about-mark">M</div>
+          <h2>MOUAD<span>TV</span></h2>
+          <p class="about-slogan">Cinema. Series. Live.</p>
+          <p>A premium streaming experience for the big screen. Mouad TV brings films, series, anime, live channels and match fixtures together in one calm, cinematic interface.</p>
+          <div class="about-stats">
+            <div><b id="about-channels">0</b><span>channels</span></div>
+            <div><b>16:9</b><span>TV ready</span></div>
+            <div><b>2.0</b><span>version</span></div>
+          </div>
+          <div class="about-links">
+            <a class="btn-ghost" href="TOUILI.TV-debug.apk" download data-nav>Download APK</a>
+            <button class="btn-primary" data-view="home" data-nav type="button">Back to Home</button>
+          </div>
+          <small>Mouad TV — crafted for Android TV and the web.</small>
+        </div>
+      </section>
+
+      <!-- ===================== SEARCH ===================== -->
+      <section class="screen" id="screen-search" hidden>
+        <div class="page-head compact">
+          <div>
+            <span class="eyebrow">SEARCH</span>
+            <h1>Find something great</h1>
+          </div>
+        </div>
+        <div class="search-box">
+          <svg class="ic"><use href="#i-search"></use></svg>
+          <input id="search-input" type="search" placeholder="Search films, series, anime or channels…" autocomplete="off">
+        </div>
+        <p class="muted" id="results-count">Start typing to search.</p>
+        <div class="catalog-grid" id="media-results"></div>
+        <div class="channel-grid" id="results"></div>
+      </section>
+
+      <!-- ===================== PLAYER ===================== -->
       <section class="screen" id="screen-player" hidden>
         <div class="player-layout">
           <div class="player-stage">
-            <video id="player-video" playsinline preload="auto" tabindex="-1" title="اضغط OK للتصغير وعرض القنوات"></video>
+            <video id="player-video" playsinline preload="auto" tabindex="-1" title="Press OK to return to the channel list"></video>
             <div class="player-glow"></div>
-            <div class="player-loading" id="player-loading" hidden><i></i><span>جاري تحميل البث…</span></div>
-            <button class="stage-hint" id="stage-hint" type="button" data-nav hidden>اضغط OK ↵ لتصغير الشاشة وعرض قنوات beIN</button>
+            <div class="player-loading" id="player-loading" hidden><i></i><span>Loading stream…</span></div>
+            <button class="stage-hint" id="stage-hint" type="button" data-nav hidden>Press OK to return to the channel list</button>
             <div class="player-top">
-              <span class="player-logo" id="player-logo">DW</span>
+              <span class="player-logo" id="player-logo">TV</span>
               <div>
                 <b id="player-channel">—</b>
                 <small id="player-program">—</small>
               </div>
-              <span class="onair">● مباشر</span>
+              <span class="onair">● LIVE</span>
             </div>
             <div class="player-error" id="stage-error" hidden>
-              <b>تعذّر تشغيل البث حالياً</b>
-              <span>جرّب قناة أخرى أو عُد بعد لحظات.</span>
+              <b>Stream unavailable</b>
+              <span>Try another channel or reconnect your provider.</span>
             </div>
             <div class="player-controls">
               <div class="pc-progress"><i id="stage-progress-bar"></i></div>
               <div class="pc-row">
-                <button class="pc-btn" id="ctrl-play" data-nav title="تشغيل / إيقاف">▶</button>
-                <button class="pc-btn" id="ctrl-mute" data-nav title="الصوت">🔊</button>
-                <button class="pc-btn wide" id="ctrl-audio" data-nav title="الصوت">♫ الصوت</button>
-                <button class="pc-btn wide" id="ctrl-sub" data-nav title="الترجمة">CC الترجمة</button>
+                <button class="pc-btn" id="ctrl-play" data-nav title="Play / Pause">▶</button>
+                <button class="pc-btn" id="ctrl-mute" data-nav title="Mute">🔊</button>
+                <button class="pc-btn wide" id="ctrl-audio" data-nav title="Audio">Audio</button>
+                <button class="pc-btn wide" id="ctrl-sub" data-nav title="Subtitles">CC</button>
                 <span class="pc-spacer"></span>
-                <button class="pc-btn" id="ctrl-reload" data-nav title="إعادة تحميل البث">⟳</button>
-                <button class="pc-btn" id="ctrl-full" data-nav title="ملء الشاشة">⛶</button>
+                <button class="pc-btn" id="ctrl-reload" data-nav title="Reload stream">↻</button>
+                <button class="pc-btn" id="ctrl-full" data-nav title="Fullscreen">⛶</button>
               </div>
             </div>
           </div>
           <aside class="player-side">
-            <div class="sect-head"><h3>قنوات beIN</h3><span class="count-note" id="quick-count">0 قناة</span></div>
+            <div class="row-head compact">
+              <h2>beIN Sports</h2>
+              <span class="count-note" id="quick-count">0 channels</span>
+            </div>
             <div class="quick-filters">
-              <button class="quick-filter active" type="button" data-q="all" data-nav>الكل</button>
+              <button class="quick-filter active" type="button" data-q="all" data-nav>All</button>
               <button class="quick-filter" type="button" data-q="4K" data-nav>4K</button>
               <button class="quick-filter" type="button" data-q="HD" data-nav>HD</button>
               <button class="quick-filter" type="button" data-q="SD" data-nav>SD</button>
@@ -223,118 +499,64 @@
         </div>
       </section>
 
-      <!-- ---------- البحث ---------- -->
-      <section class="screen" id="screen-search" hidden>
-        <div class="search-box">
-          <span>⌕</span>
-          <input id="search-input" type="search" placeholder="ابحث عن قناة أو لغة أو برنامج…" autocomplete="off">
-        </div>
-        <p class="muted" id="results-count">اكتب للبحث…</p>
-        <div class="channel-grid" id="results"></div>
+      <!-- Hidden legacy screens kept for compatibility -->
+      <section class="screen" id="screen-recent" hidden>
+        <div class="row-head"><h2>Recently watched</h2><button class="link" id="clear-recent" data-nav type="button">Clear</button></div>
+        <div class="channel-grid" id="recent-grid"></div>
       </section>
-
-      <!-- ---------- Xtream ---------- -->
-      <section class="screen" id="screen-xtream" hidden>
-        <div class="sect-head"><h3>قنواتي Xtream</h3><span class="count-note">4 خطوط جاهزة + حسابك</span></div>
-        <p class="xt-warning" id="xt-warning" hidden>يعمل Xtream عبر http(s) فقط — استخدم الرابط العام أو الخادم المحلي.</p>
-        <div class="xt-form">
-          <label>الخادم / URL<input id="xt-url" type="text" placeholder="http://provider.com:80" autocomplete="off" spellcheck="false"></label>
-          <label>اسم المستخدم<input id="xt-user" type="text" placeholder="username" autocomplete="off" spellcheck="false"></label>
-          <label>كلمة المرور<input id="xt-pass" type="password" placeholder="••••••••" autocomplete="off"></label>
-          <label>الصيغة<select id="xt-format"><option value="m3u8">M3U8 (موصى به)</option><option value="ts">TS</option></select></label>
-          <div class="xt-actions">
-            <button class="btn-primary" id="xt-connect" data-nav>اتصال</button>
-            <button class="btn-ghost" id="xt-clear" data-nav>مسح</button>
-          </div>
-        </div>
-        <div class="xt-codes-wrap"><span>رموز سريعة</span><div class="code-grid" id="xt-codes"></div><button class="link" id="xt-open-code" data-nav>أدخل رمزاً ←</button></div>
-        <p class="xt-status" id="xt-status">لا يوجد حساب متصل.</p>
-        <div class="xt-tools">
-          <input id="xt-filter" type="search" placeholder="تصفية آلاف القنوات…" autocomplete="off">
-          <span id="xt-count">0 قناة</span>
-        </div>
-        <div class="xt-list" id="xt-channels"></div>
-      </section>
-
-      <!-- ---------- الإعدادات ---------- -->
-      <section class="screen" id="screen-settings" hidden>
-        <div class="settings-grid">
-          <div class="set-card">
-            <h4>جودة البث</h4>
-            <p>اختر الجودة المناسبة لشبكتك.</p>
-            <select id="set-quality" data-nav>
-              <option value="auto">تلقائي (موصى به)</option>
-              <option value="high">عالية · 1080p</option>
-              <option value="medium">متوسطة · 720p</option>
-              <option value="low">منخفضة · 480p</option>
-            </select>
-          </div>
-          <div class="set-card">
-            <h4>اللغة</h4>
-            <p>لغة واجهة التطبيق.</p>
-            <select id="set-lang" data-nav>
-              <option value="ar">العربية</option>
-              <option value="fr">Français</option>
-              <option value="en">English</option>
-            </select>
-          </div>
-          <div class="set-card">
-            <h4>المظهر</h4>
-            <p>تأثيرات الواجهة.</p>
-            <select id="set-theme" data-nav>
-              <option value="violet">بنفسجي فاخر</option>
-              <option value="dark">داكن هادئ</option>
-            </select>
-          </div>
-          <div class="set-card">
-            <h4>المعلومات</h4>
-            <p class="net-line">الشبكة: <b id="net-type">—</b></p>
-            <p class="net-line">الاتصال: <b id="net-online">—</b></p>
-            <p class="net-line">الإصدار: <b>1.0</b></p>
-          </div>
-          <div class="set-card danger">
-            <h4>إعادة الضبط</h4>
-            <p>يحذف المفضلة وسجل المشاهدة والإعدادات المحلية.</p>
-            <button class="btn-danger" id="reset-settings" data-nav>إعادة ضبط الإعدادات</button>
-          </div>
-        </div>
-      </section>
-
-      <!-- ---------- حول التطبيق ---------- -->
-      <section class="screen" id="screen-about" hidden>
-        <div class="about-card">
-          <img class="about-logo-img" src="assets/logo.png" alt="Touili.TV">
-          <h2>Touili.TV</h2>
-          <p class="about-slogan">كل القنوات في مكان واحد</p>
-          <p>تجربة IPTV مصمّمة خصيصاً لشاشات أندرويد تي في والتلفزيونات الكبيرة. واجهة عربية أنيقة، تنقّل سهل بالريموت، وبث مباشر مستقر.</p>
-          <div class="about-stats">
-            <div><b id="about-channels">10</b><span>قنوات</span></div>
-            <div><b>6</b><span>فئات</span></div>
-            <div><b>16:9</b><span>شاشة TV</span></div>
-          </div>
-          <div class="about-links">
-            <a class="btn-ghost" href="TOUILI.TV-debug.apk" download data-nav>📥 تحميل APK</a>
-            <button class="btn-primary" data-view="home" data-nav>العودة للرئيسية</button>
-          </div>
-          <small>الإصدار 1.0 · بواسطة Touili.TV</small>
-        </div>
+      <section class="screen" id="screen-favorites" hidden>
+        <div class="row-head"><h2>Favourites</h2><span class="count-note" id="fav-count">0 channels</span></div>
+        <div class="channel-grid" id="favorites-grid"></div>
       </section>
 
     </main>
   </div>
 
-  <!-- ===================== شاشة رمز IPTV ===================== -->
+  <!-- ===================== MOVIE DETAIL ===================== -->
+  <div class="movie-detail" id="movie-detail" hidden>
+    <div class="mv-backdrop" id="mv-backdrop"></div>
+    <div class="mv-panel" role="dialog" aria-modal="true" aria-labelledby="mv-title">
+      <button class="mv-close" id="mv-close" data-mv-close data-nav type="button" title="Close">
+        <svg class="ic"><use href="#i-close"></use></svg>
+      </button>
+      <div class="mv-hero">
+        <img id="mv-poster" alt="">
+        <div class="mv-info">
+          <span class="kicker" id="mv-kicker">MOVIE</span>
+          <h2 id="mv-title">—</h2>
+          <div class="mv-meta" id="mv-meta">—</div>
+          <div class="mv-genres" id="mv-genres"></div>
+          <p id="mv-overview">—</p>
+          <div class="mv-actions">
+            <button class="btn-primary" id="mv-play" data-mv-play data-nav type="button">
+              <svg class="ic"><use href="#i-play"></use></svg> Play on Vivarium
+            </button>
+            <button class="btn-ghost" id="mv-list" data-mv-list data-nav type="button">
+              <svg class="ic"><use href="#i-plus"></use></svg> <span>My List</span>
+            </button>
+          </div>
+          <p class="mv-note">Playback opens the verified Vivarium source in a secure player window.</p>
+        </div>
+      </div>
+      <div class="mv-similar-wrap">
+        <div class="row-head"><h2>More like this</h2></div>
+        <div class="row-scroll" id="mv-similar"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================== PROVIDER INTRO ===================== -->
   <div class="intro-overlay" id="intro" hidden>
     <div class="intro-card">
-      <div class="intro-brand"><img class="intro-logo" src="assets/logo.png" alt=""> Touili<em>.TV</em></div>
-      <h2>رمز IPTV</h2>
-      <p>أدخل الرمز المكوّن من 6 أرقام (يُفعّل تلقائياً) أو اختر أحد الاختصارات.</p>
+      <div class="intro-brand"><span class="brand-mark">M</span> MOUAD<span>TV</span></div>
+      <h2>Connect your provider</h2>
+      <p>Enter a 6-digit shortcut to load your live channels. You can also browse movies and series without a provider.</p>
       <form class="intro-form" id="intro-form">
         <input id="intro-code" type="text" inputmode="numeric" maxlength="6" placeholder="123456" autocomplete="off" spellcheck="false" data-nav>
-        <button class="btn-primary" type="submit" data-nav>دخول</button>
+        <button class="btn-primary" type="submit" data-nav>Connect</button>
       </form>
       <div class="code-grid" id="intro-codes"></div>
-      <button class="intro-skip" id="intro-skip" type="button" data-nav>تصفح القنوات العامة</button>
+      <button class="intro-skip" id="intro-skip" type="button" data-nav>Browse as guest</button>
       <p class="intro-note" id="intro-note"></p>
     </div>
   </div>
@@ -346,6 +568,8 @@
   <script src="bein.js"></script>
   <script src="codes.js"></script>
   <script src="xtream.js"></script>
+  <script src="movies-data.js"></script>
+  <script src="movies.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

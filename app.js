@@ -1,6 +1,7 @@
 /* ============================================================
-   Touili.TV / app.js
-   واجهة عربية فاخرة · مشغّل HLS · تنقّل بالريموت · مفضلة وسجل
+   Mouad TV / app.js
+   Cinematic TV interface · HLS player · D-pad navigation
+   Movies & series catalogue (TMDB via Vivarium) + live TV.
    ============================================================ */
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -16,6 +17,7 @@ const state = {
   hls: null,
   lastSlot: -1,
   heroSlide: 0,
+  heroSlides: [],
   recent: [],
   favorites: [],
   channelLimit: 80,
@@ -30,44 +32,60 @@ const state = {
   matchesSig: {},
   matchesBusy: '',
   matchesError: '',
-  matchSel: ''
+  matchSel: '',
+  filters: { discover: 'all', movies: 'all', tv: 'all', anime: 'all' },
+  discoverType: 'all',
+  mediaFav: [],
+  continue: [],
+  mediaIndex: {},
+  mediaResults: [],
+  searchTimer: null,
+  mediaSel: null
 };
 
 const VIEW_TITLES = {
-  home: ['الرئيسية', 'كل القنوات في مكان واحد'],
-  matches: ['جدول المباريات', 'مباريات اليوم مباشرة على beIN'],
-  channels: ['جميع القنوات', 'تصفّح كل القنوات المتاحة'],
-  favorites: ['المفضلة', 'قنواتك المحفوظة'],
-  recent: ['آخر المشاهدة', 'آخر القنوات التي شاهدتها'],
-  player: ['المشغل المباشر', 'استمتع بالبث الحي'],
-  search: ['البحث', 'ابحث عن قناة أو برنامج'],
-  xtream: ['قنواتي Xtream', 'اربط حسابك الخاص'],
-  settings: ['الإعدادات', 'خصّص تجربتك'],
-  about: ['حول التطبيق', 'Touili.TV · IPTV Premium']
+  home: ['Home', 'Featured films, series and live TV'],
+  discover: ['Discover', 'A curated mix of everything'],
+  movies: ['Movies', 'Blockbusters, classics and new releases'],
+  tv: ['TV Shows', 'Binge-worthy stories, one episode at a time'],
+  anime: ['Anime', 'Japanese animation and cinematic worlds'],
+  matches: ['Matches', 'Live scores and today’s fixtures'],
+  channels: ['Live TV', 'beIN Sports and international channels'],
+  favorites: ['Favourites', 'Your saved channels'],
+  recent: ['Recently watched', 'Channels you watched recently'],
+  mylist: ['My List', 'Films, series and favourite channels'],
+  player: ['Live player', 'Enjoy the live stream'],
+  search: ['Search', 'Find films, series, anime or channels'],
+  xtream: ['Provider', 'Connect your Xtream account'],
+  settings: ['Settings', 'Playback, provider and app preferences'],
+  about: ['About', 'Mouad TV · Premium streaming']
 };
 
 const UI_CATS = {
-  bein:    { label: 'beIN Sports HD · SD · 4K', icon: '◉', color: '#38bdf8' },
-  all:     { label: 'الكل',              icon: '▦', color: '#c084fc' },
-  morocco: { label: 'القنوات المغربية',   icon: '✦', color: '#a855f7' },
-  sports:  { label: 'القنوات الرياضية',   icon: '⚽', color: '#34d399' },
-  movies:  { label: 'القنوات السينمائية', icon: '🎬', color: '#f472b6' },
-  foreign: { label: 'القنوات الأجنبية',   icon: '🌍', color: '#60a5fa' },
-  kids:    { label: 'قنوات الأطفال',      icon: '🧸', color: '#fbbf24' },
-  news:    { label: 'القنوات الإخبارية',  icon: '📰', color: '#e879f9' }
+  bein:    { label: 'beIN Sports · HD · SD · 4K', icon: '◉' },
+  all:     { label: 'All channels',               icon: '▦' },
+  morocco: { label: 'Moroccan channels',          icon: '✦' },
+  sports:  { label: 'Sports',                     icon: '⚽' },
+  movies:  { label: 'Cinema',                     icon: '🎬' },
+  foreign: { label: 'International',              icon: '🌍' },
+  kids:    { label: 'Kids',                       icon: '🧸' },
+  news:    { label: 'News',                       icon: '📰' }
 };
 
-const HERO_SLIDES = [
-  { title: 'ملعب الليلة', desc: 'كل القنوات في مكان واحد', ch: 'dw-en', btn: 'شاهد الآن' },
-  { title: 'سينما بلا حدود', desc: 'أفلام ومسلسلات على مدار الساعة', ch: 'eur-en', btn: 'ابدأ المشاهدة' },
-  { title: 'عالم الترفيه', desc: 'قنوات من كل أنحاء العالم', ch: 'afr-fr', btn: 'اكتشف القنوات' }
+const HERO_FALLBACK = [
+  { channel: true, ch: 'dw-en', title: 'The world, live', desc: 'International news and stories, around the clock.', kicker: 'LIVE TV' },
+  { channel: true, ch: 'eur-en', title: 'Tonight on Mouad TV', desc: 'Cinema, series, anime and live TV — curated for your screen.', kicker: 'MOUAD TV' },
+  { channel: true, ch: 'afr-fr', title: 'Stories without borders', desc: 'A calm, cinematic way to watch the world.', kicker: 'MOUAD TV' }
 ];
 
 const FAV_KEY = 'touili.favorites';
 const RECENT_KEY = 'touili.recent';
 const SET_KEY = 'touili.settings';
+const MEDIA_FAV_KEY = 'mouad.mylist';
+const MEDIA_CONTINUE_KEY = 'mouad.continue';
+const MEDIA_STORE_KEY = 'mouad.media';
 
-/* ---------- أدوات ---------- */
+/* ---------- helpers ---------- */
 function make(tag, cls, opts = {}) {
   const n = document.createElement(tag);
   if (cls) n.className = cls;
@@ -82,14 +100,21 @@ function fmt(ms) {
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 }
 function fmtDate(d) {
-  return d.toLocaleDateString('ar-MA', { weekday: 'short', day: 'numeric', month: 'short' });
+  return d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
 }
 function loadArray(key) {
   try { const v = JSON.parse(localStorage.getItem(key) || '[]'); return Array.isArray(v) ? v : []; }
   catch (e) { return []; }
 }
 function saveArray(key, arr) {
-  try { localStorage.setItem(key, JSON.stringify(arr)); } catch (e) { /* ignoré */ }
+  try { localStorage.setItem(key, JSON.stringify(arr)); } catch (e) { /* storage unavailable */ }
+}
+function loadStore(key) {
+  try { const v = JSON.parse(localStorage.getItem(key) || '{}'); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; }
+  catch (e) { return {}; }
+}
+function saveStore(key, obj) {
+  try { localStorage.setItem(key, JSON.stringify(obj)); } catch (e) { /* storage unavailable */ }
 }
 function loadSettings() {
   try { return JSON.parse(localStorage.getItem(SET_KEY) || '{}') || {}; }
@@ -97,19 +122,27 @@ function loadSettings() {
 }
 function saveSettings(patch) {
   const s = Object.assign(loadSettings(), patch);
-  try { localStorage.setItem(SET_KEY, JSON.stringify(s)); } catch (e) { /* ignoré */ }
+  try { localStorage.setItem(SET_KEY, JSON.stringify(s)); } catch (e) { /* ignored */ }
   return s;
+}
+function unique(items) {
+  const seen = new Set();
+  return (items || []).filter((item) => {
+    if (!item) return false;
+    const key = mediaKey(item);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
 }
 function hlsOptions() {
   const q = loadSettings().quality || 'auto';
   const light = q === 'low';
   const medium = q === 'medium';
-  /* Les chaînes beIN embarquées (bein-…) sont aussi des flux Xtream lourds. */
   const xtream = /^(xt-|bein-)/.test(String(state.current || ''));
   const app = !!window.TOUILI_APP;
   return {
     enableWorker: true,
-    /* public: faible latence. Xtream: stabilité avant tout (gros segments TS). */
     lowLatencyMode: !xtream,
     liveDurationInfinity: !xtream,
     liveSyncDurationCount: xtream ? 3 : 2,
@@ -131,7 +164,8 @@ function hlsOptions() {
     levelLoadingMaxRetryTimeout: 3000
   };
 }
-/* ---------- مكتبة beIN المضمّنة: قنوات مُجرّبة على 078030، تشتغل حتى لو مات الخط الحالي ---------- */
+
+/* ---------- beIN library ---------- */
 function beinStreamUrl(id) {
   const L = window.TOUILI_BEIN && window.TOUILI_BEIN.line;
   if (!L) return '';
@@ -164,7 +198,6 @@ function allChannels() {
   return CHANNELS.concat(XT.channels, beinIsWorkingLine() ? [] : beinLibrary());
 }
 function chById(id) { return allChannels().find((c) => c.id === id); }
-/* قنوات beIN فقط: HD / SD / 4K — هي القائمة الافتراضية الجديدة. */
 function isBein(ch) {
   const n = `${ch.name || ''} ${ch.group || ''}`;
   return /be.?in/i.test(n) && !/test|xxx|gta/i.test(n);
@@ -178,7 +211,6 @@ function beinQuality(ch) {
 function beinChannels() {
   const rank = { '4K': 0, 'HD': 1, 'SD': 2 };
   const lib = beinLibrary();
-  /* المكتبة المضمّنة هي المصدر الموثوق: كل قناة فيها مُجرّبة playlist + segment. */
   const source = lib.length ? lib : allChannels();
   return source.filter((c) => isBein(c)).sort((a, b) =>
     rank[beinQuality(a)] - rank[beinQuality(b)] ||
@@ -190,7 +222,6 @@ function streamFor(id) {
     || XT.channels.find((c) => c.id === id)
     || beinLibrary().find((c) => c.id === id);
 }
-/* أي قناة beIN من خط ميت تُوجَّه تلقائياً إلى نسختها على الخط الموثوق 078030. */
 function normName(s) {
   return String(s || '').toLowerCase().replace(/[^a-z0-9\u0600-\u06ff ]/g, '').replace(/\s+/g, ' ').trim();
 }
@@ -205,8 +236,6 @@ function workingUrlFor(ch) {
     || beinLibrary().find((b) => b.id === 'bein-558210');
   return (hit || {}).url || ch.url || '';
 }
-/* Android TV : les flux 4K/HEVC saccadent sur beaucoup de box. En mode auto,
-   on lit la version HD de la même chaîne (le nom 4K reste affiché dans la liste). */
 function appSafeUrl(ch, url) {
   if (!window.TOUILI_APP || loadSettings().quality === 'high') return url;
   if (!ch || !isBein(ch) || beinQuality(ch) !== '4K') return url;
@@ -224,7 +253,6 @@ function beinBaseName(name) {
     .replace(/\s+/g, ' ')
     .trim();
 }
-/* الملاذ الأخير: نفس القناة بجودة HD/SD إن وُجدت، وإلا قناة beIN مؤكدة (3 محاولات). */
 function fallbackToWorking(reason) {
   if (!state.current || (state.fallbackCount || 0) >= 3) return false;
   const lib = beinLibrary();
@@ -240,12 +268,12 @@ function fallbackToWorking(reason) {
   const target = list[(state.fallbackCount || 0) % list.length];
   state.fallbackCount = (state.fallbackCount || 0) + 1;
   tune(target.id, true, true);
-  toast(reason || 'تم التحويل إلى جودة بديلة تعمل');
+  toast(reason || 'Switched to a working stream');
   return true;
 }
 function currentProgram(id) {
   const t = state.now.getTime();
-  return (state.guide.schedule[id] || []).find((p) => p.start <= t && t < p.end);
+  return ((state.guide && state.guide.schedule[id]) || []).find((p) => p.start <= t && t < p.end);
 }
 function uiCat(ch) {
   if (isBein(ch)) return 'bein';
@@ -268,7 +296,7 @@ function toast(msg) {
   t.textContent = msg;
   t.classList.add('show');
   clearTimeout(toast._timer);
-  toast._timer = setTimeout(() => t.classList.remove('show'), 2200);
+  toast._timer = setTimeout(() => t.classList.remove('show'), 2400);
 }
 function setLoading(on, msg) {
   const el = $('#player-loading');
@@ -285,7 +313,6 @@ function syncMuteButton(v) {
   b.textContent = v.muted ? '🔇' : '🔊';
   b.classList.toggle('on', !v.muted);
 }
-/* الصوت يبقى مفعّلا في كل قناة إلا إذا المستخدم كتمه هو بيده. */
 function ensureAudio(force = false) {
   const v = $('#player-video');
   if (!v) return;
@@ -302,7 +329,7 @@ function ensureAudio(force = false) {
   if (tracks && tracks.length) {
     let enabled = false;
     for (let i = 0; i < tracks.length; i++) if (tracks[i].enabled) enabled = true;
-    if (!enabled) { try { tracks[0].enabled = true; } catch (e) { /* ignoré */ } }
+    if (!enabled) { try { tracks[0].enabled = true; } catch (e) { /* ignored */ } }
   }
   syncMuteButton(v);
 }
@@ -333,18 +360,18 @@ function logoNode(ch, cls = 'ch-logo') {
 function updateLiveCount() {
   const n = allChannels().length;
   if ($('#live-count')) $('#live-count').textContent = n;
-  if ($('#side-count')) $('#side-count').textContent = `${n} قنوات متاحة`;
+  if ($('#side-count')) $('#side-count').textContent = `${n} channels`;
   if ($('#about-channels')) $('#about-channels').textContent = n;
 }
 
-/* ---------- المفضلة والسجل ---------- */
+/* ---------- favourites / history ---------- */
 function isFav(id) { return state.favorites.includes(id); }
 function toggleFav(id) {
   const i = state.favorites.indexOf(id);
   if (i >= 0) state.favorites.splice(i, 1);
   else state.favorites.unshift(id);
   saveArray(FAV_KEY, state.favorites);
-  toast(i >= 0 ? 'أُزيلت من المفضلة' : 'أُضيفت إلى المفضلة');
+  toast(i >= 0 ? 'Removed from favourites' : 'Added to favourites');
   renderCurrent();
 }
 function addRecent(id) {
@@ -353,18 +380,18 @@ function addRecent(id) {
   if (state.view === 'recent') renderRecent();
 }
 
-/* ---------- بطاقة قناة ---------- */
-function channelCard(ch) {
-  const card = make('div', 'channel-card', { dataset: { ch: ch.id }, nav: true });
-  const p = currentProgram(ch.id) || (state.guide.schedule[ch.id] || [])[0];
+/* ---------- channel cards ---------- */
+function channelCard(ch, compact = false) {
+  const card = make('div', `channel-card${compact ? ' compact' : ''}`, { dataset: { ch: ch.id }, nav: true });
+  const p = currentProgram(ch.id) || ((state.guide && state.guide.schedule[ch.id]) || [])[0];
   card.appendChild(logoNode(ch));
   card.appendChild(make('b', 'ch-name', { text: ch.name }));
-  card.appendChild(make('span', 'ch-prog', { text: p ? p.title : 'بث مباشر' }));
+  card.appendChild(make('span', 'ch-prog', { text: p ? p.title : 'Live stream' }));
   const heart = make('button', `heart${isFav(ch.id) ? ' on' : ''}`, {
     text: '♥', nav: true, dataset: { fav: ch.id }
   });
   heart.type = 'button';
-  heart.title = 'إضافة / إزالة من المفضلة';
+  heart.title = 'Add / remove from favourites';
   card.appendChild(heart);
   card.classList.toggle('active', state.current === ch.id);
   return card;
@@ -373,43 +400,353 @@ function emptyState(msg) {
   return make('div', 'empty-state', { text: msg });
 }
 
-/* ---------- الرئيسية ---------- */
-function renderHome() {
-  const cats = $('#home-cats');
-  cats.replaceChildren();
-  Object.entries(UI_CATS).filter(([k]) => k !== 'all').forEach(([key, cat]) => {
-    const count = allChannels().filter((c) => uiCat(c) === key).length;
-    const b = make('button', 'cat-card', { dataset: { cat: key }, nav: true });
-    b.type = 'button';
-    b.style.setProperty('--cat-color', cat.color);
-    b.appendChild(make('span', 'cat-icon', { text: cat.icon }));
-    b.appendChild(make('b', null, { text: cat.label }));
-    b.appendChild(make('small', null, { text: count ? `${count} قنوات متاحة` : 'قريباً' }));
-    cats.appendChild(b);
-  });
-
-  const pop = $('#popular-row');
-  pop.replaceChildren();
-  allChannels().slice(0, 12).forEach((ch) => {
-    const c = channelCard(ch);
-    c.style.minWidth = '188px';
-    pop.appendChild(c);
-  });
+/* ---------- media helpers ---------- */
+function mediaKey(item) {
+  return item ? `${item.type || 'movie'}:${item.id}` : '';
 }
-function rotateHero() {
+function persistMediaIndex() {
+  saveStore(MEDIA_STORE_KEY, state.mediaIndex);
+}
+function rememberItem(item) {
+  if (!item || !item.id) return item;
+  state.mediaIndex[mediaKey(item)] = item;
+  return item;
+}
+function rememberAll(items) {
+  (items || []).forEach(rememberItem);
+  persistMediaIndex();
+  return items || [];
+}
+function itemByKey(key) {
+  if (!key) return null;
+  if (state.mediaIndex[key]) return state.mediaIndex[key];
+  const found = (window.MouadMovies ? MouadMovies.all() : []).find((x) => mediaKey(x) === key)
+    || state.continue.map((c) => c.item).find((x) => mediaKey(x) === key);
+  if (found) state.mediaIndex[key] = found;
+  return found || null;
+}
+function posterUrl(item, size = 'w500') {
+  return window.MouadMovies ? MouadMovies.image(item && item.poster, size) : '';
+}
+function backdropUrl(item, size = 'w1280') {
+  return window.MouadMovies ? MouadMovies.image(item && (item.backdrop || item.poster), size) : '';
+}
+function fallbackPoster(item, size = 'w500') {
+  return window.MouadMovies ? MouadMovies.fallbackImage(item && item.poster, size) : '';
+}
+function genreLabel(id) {
+  return window.MouadMovies ? MouadMovies.genreName(id) : '';
+}
+function genreText(item, limit = 3) {
+  return ((item && item.genres) || []).slice(0, limit).map(genreLabel).filter(Boolean).join(' · ');
+}
+function mediaMetaLine(item) {
+  const bits = [];
+  if (item.year) bits.push(item.year);
+  if (item.type === 'tv') bits.push(item.seasons ? `${item.seasons} season${item.seasons > 1 ? 's' : ''}` : 'Series');
+  else if (item.runtime) bits.push(`${item.runtime} min`);
+  if (item.rating) bits.push(`★ ${item.rating}`);
+  return bits.join(' · ');
+}
+function isMediaFav(item) {
+  return state.mediaFav.includes(mediaKey(item));
+}
+function loadMediaFav() {
+  state.mediaFav = loadArray(MEDIA_FAV_KEY).filter((x) => typeof x === 'string');
+}
+function toggleMediaFav(item) {
+  if (!item) return;
+  const key = mediaKey(item);
+  const i = state.mediaFav.indexOf(key);
+  if (i >= 0) state.mediaFav.splice(i, 1);
+  else state.mediaFav.unshift(key);
+  rememberItem(item);
+  persistMediaIndex();
+  saveArray(MEDIA_FAV_KEY, state.mediaFav);
+  toast(i >= 0 ? 'Removed from My List' : 'Added to My List');
+  syncMediaFavButtons();
+  if (state.view === 'mylist') renderMyList();
+}
+function syncMediaFavButtons() {
+  const on = state.mediaSel && isMediaFav(state.mediaSel);
+  const btn = $('#mv-list');
+  if (!btn) return;
+  btn.classList.toggle('on', !!on);
+  const label = btn.querySelector('span');
+  if (label) label.textContent = on ? 'In My List' : 'My List';
+}
+function loadContinue() {
+  const saved = loadArray(MEDIA_CONTINUE_KEY);
+  state.continue = saved.filter((c) => c && c.item && c.key).slice(0, 20);
+  state.continue.forEach((c) => rememberItem(c.item));
+}
+function addContinue(item) {
+  if (!item) return;
+  const key = mediaKey(item);
+  rememberItem(item);
+  persistMediaIndex();
+  state.continue = [{ key, at: Date.now(), item }, ...state.continue.filter((c) => c.key !== key)].slice(0, 20);
+  try { localStorage.setItem(MEDIA_CONTINUE_KEY, JSON.stringify(state.continue)); } catch (e) { /* ignored */ }
+  renderContinueRow();
+}
+function removeContinue() {
+  state.continue = [];
+  try { localStorage.removeItem(MEDIA_CONTINUE_KEY); } catch (e) { /* ignored */ }
+  renderContinueRow();
+  toast('Continue Watching cleared');
+}
+function renderContinueRow() {
+  const row = $('#home-continue');
+  const section = $('#continue-section');
+  if (!row) return;
+  row.replaceChildren();
+  const items = state.continue.map((c) => c.item).filter(Boolean);
+  if (section) section.hidden = !items.length;
+  items.forEach((item) => row.appendChild(mediaCard(item, { continue: true })));
+}
+
+/* ---------- media cards ---------- */
+function mediaCard(item, opts = {}) {
+  const key = mediaKey(item);
+  const card = make('button', `media-card${opts.continue ? ' continue' : ''}`, { dataset: { media: key }, nav: true });
+  card.type = 'button';
+  card.title = item.title || '';
+
+  const art = make('span', 'media-art');
+  const img = document.createElement('img');
+  img.loading = 'lazy';
+  img.alt = item.title || '';
+  img.src = posterUrl(item);
+  img.addEventListener('error', () => {
+    const fb = fallbackPoster(item);
+    if (fb && img.src !== fb) img.src = fb;
+    else img.style.visibility = 'hidden';
+  }, { once: true });
+  art.appendChild(img);
+
+  if (item.rating) art.appendChild(make('span', 'media-rating', { text: `★ ${item.rating}` }));
+  if (item.type) art.appendChild(make('span', 'media-type', { text: item.type === 'tv' ? 'SERIES' : 'FILM' }));
+  if (isMediaFav(item)) art.appendChild(make('span', 'media-saved', { text: '✓' }));
+
+  const body = make('span', 'media-body');
+  body.appendChild(make('b', 'media-title', { text: item.title || 'Untitled' }));
+  const meta = make('span', 'media-meta', { text: mediaMetaLine(item) });
+  body.appendChild(meta);
+  card.append(art, body);
+  return card;
+}
+function renderMediaRow(target, items) {
+  if (!target) return;
+  target.replaceChildren();
+  unique(items).forEach((item) => target.appendChild(mediaCard(item)));
+}
+function renderMediaGrid(target, items, emptyMsg) {
+  if (!target) return;
+  target.replaceChildren();
+  const list = unique(items);
+  if (!list.length) {
+    target.appendChild(emptyState(emptyMsg || 'Nothing here yet.'));
+    return;
+  }
+  list.forEach((item) => target.appendChild(mediaCard(item)));
+}
+
+/* ---------- hero ---------- */
+function buildHeroSlides() {
+  if (!window.MouadMovies) return;
+  const pool = unique(MouadMovies.list('trendingMovies')
+    .concat(MouadMovies.list('popularMovies'), MouadMovies.list('topMovies')));
+  let slides = pool.filter((x) => x.backdrop || x.poster).slice(0, 7);
+  if (!slides.length) slides = unique(MouadMovies.all()).slice(0, 7);
+  state.heroSlides = slides.length ? slides : HERO_FALLBACK.slice();
+  if (state.heroSlide >= state.heroSlides.length) state.heroSlide = 0;
+}
+function heroSlide() {
+  return state.heroSlides[state.heroSlide] || HERO_FALLBACK[0];
+}
+function renderHero() {
   const hero = $('#hero');
   if (!hero) return;
-  state.heroSlide = (state.heroSlide + 1) % HERO_SLIDES.length;
-  const s = HERO_SLIDES[state.heroSlide];
-  hero.classList.remove('slide-0', 'slide-1', 'slide-2');
-  hero.classList.add(`slide-${state.heroSlide}`);
-  $('#hero-title').textContent = s.title;
-  $('#hero-desc').textContent = s.desc;
-  $('#hero-play').textContent = `▶ ${s.btn}`;
-  $$('#hero-dots i').forEach((d, i) => d.classList.toggle('on', i === state.heroSlide));
+  const s = heroSlide();
+  const art = s.channel ? '' : backdropUrl(s, 'w1280');
+  hero.style.backgroundImage = art ? `url("${art}")` : '';
+  hero.classList.toggle('no-art', !art);
+
+  if ($('#hero-kicker')) {
+    $('#hero-kicker').textContent = s.channel ? 'LIVE TV' : (s.type === 'tv' ? 'MOUAD TV · SERIES' : 'MOUAD TV · FILM');
+  }
+  if ($('#hero-title')) $('#hero-title').textContent = s.title || 'Mouad TV';
+  if ($('#hero-meta')) {
+    const bits = [];
+    if (s.year) bits.push(s.year);
+    if (s.rating) bits.push(`★ ${s.rating}`);
+    if (s.type === 'tv' && s.seasons) bits.push(`${s.seasons} season${s.seasons > 1 ? 's' : ''}`);
+    if (!bits.length) bits.push('Premium streaming');
+    if (s.channel) bits[0] = 'Always on';
+    $('#hero-meta').textContent = bits.join('  ·  ');
+  }
+  if ($('#hero-desc')) {
+    $('#hero-desc').textContent = s.overview || s.desc || 'Cinema, series, anime and live TV — curated for your screen.';
+  }
+  const dots = $('#hero-dots');
+  if (dots) {
+    dots.replaceChildren();
+    if (state.heroSlides.length > 1) {
+      state.heroSlides.forEach((_, i) => {
+        const d = make('i', i === state.heroSlide ? 'on' : '', { dataset: { heroDot: String(i) } });
+        dots.appendChild(d);
+      });
+    }
+  }
+}
+function rotateHero() {
+  if (state.heroSlides.length < 2) return;
+  if ($('#movie-detail') && !$('#movie-detail').hidden) return;
+  state.heroSlide = (state.heroSlide + 1) % state.heroSlides.length;
+  renderHero();
+}
+function heroPlay() {
+  const s = heroSlide();
+  if (s.channel && s.ch) { tune(s.ch); return; }
+  playMedia(s);
+}
+function heroInfo() {
+  const s = heroSlide();
+  if (s.channel && s.ch) { tune(s.ch); return; }
+  openMedia(s);
 }
 
-/* ---------- جميع القنوات ---------- */
+/* ---------- home ---------- */
+function renderHome() {
+  renderHero();
+  renderContinueRow();
+
+  if (window.MouadMovies) {
+    renderMediaRow($('#home-trending'), unique(
+      MouadMovies.list('trendingMovies').concat(MouadMovies.list('popularMovies'))
+    ).slice(0, 18));
+    renderMediaRow($('#home-popular-tv'), MouadMovies.list('popularTV').concat(MouadMovies.list('topTV')).slice(0, 18));
+    renderMediaRow($('#home-anime'), unique(
+      MouadMovies.list('animeTV').concat(MouadMovies.list('animeMovies'))
+    ).slice(0, 18));
+  }
+
+  const live = $('#home-live');
+  if (live) {
+    live.replaceChildren();
+    beinChannels().slice(0, 16).forEach((ch) => live.appendChild(channelCard(ch, true)));
+    if (!live.children.length) live.appendChild(emptyState('No live channels available yet.'));
+  }
+
+  renderHomeMatches();
+}
+function renderHomeMatches() {
+  const row = $('#home-matches');
+  if (!row) return;
+  row.replaceChildren();
+  const data = matchesFor('today');
+  const list = (data && data.matches) || [];
+  if (!list.length) {
+    row.appendChild(emptyState(state.matchesBusy ? 'Loading fixtures…' : 'No fixtures loaded yet.'));
+    return;
+  }
+  list.slice(0, 10).forEach((m) => row.appendChild(matchCard(m)));
+}
+
+/* ---------- catalog screens ---------- */
+const CATALOG_UI = {
+  discover: { grid: '#discover-grid', count: '#discover-count', chips: '#discover-genres', unit: 'titles' },
+  movies: { grid: '#movies-grid', count: '#movies-count', chips: '#movies-genres', unit: 'films' },
+  tv: { grid: '#tv-grid', count: '#tv-count', chips: '#tv-genres', unit: 'series' },
+  anime: { grid: '#anime-grid', count: '#anime-count', chips: '#anime-genres', unit: 'titles' }
+};
+function catalogPool(kind) {
+  if (!window.MouadMovies) return [];
+  if (kind === 'discover') {
+    if (state.discoverType === 'movie') return unique(MouadMovies.pool('movie')).sort((a, b) => (b.votes || 0) - (a.votes || 0));
+    if (state.discoverType === 'tv') return unique(MouadMovies.pool('tv')).sort((a, b) => (b.votes || 0) - (a.votes || 0));
+    if (state.discoverType === 'anime') return unique(MouadMovies.pool('anime')).sort((a, b) => (b.votes || 0) - (a.votes || 0));
+    return unique(MouadMovies.all()).sort((a, b) => (b.votes || 0) - (a.votes || 0));
+  }
+  if (kind === 'movies') return unique(MouadMovies.pool('movie')).sort((a, b) => (b.votes || 0) - (a.votes || 0));
+  if (kind === 'tv') return unique(MouadMovies.pool('tv')).sort((a, b) => (b.votes || 0) - (a.votes || 0));
+  return unique(MouadMovies.pool('anime')).sort((a, b) => (b.votes || 0) - (a.votes || 0));
+}
+
+const DISCOVER_TYPES = [
+  ['all', 'Everything'],
+  ['movie', 'Movies'],
+  ['tv', 'Series'],
+  ['anime', 'Anime']
+];
+function renderDiscoverTypes() {
+  const target = $('#discover-filters');
+  if (!target) return;
+  target.replaceChildren();
+  DISCOVER_TYPES.forEach(([key, label]) => {
+    const b = make('button', `chip${state.discoverType === key ? ' active' : ''}`, {
+      text: label, nav: true, dataset: { dtype: key }
+    });
+    b.type = 'button';
+    target.appendChild(b);
+  });
+}
+
+function renderGenreChips(kind, items, target) {
+  if (!target) return;
+  target.replaceChildren();
+  const counts = new Map();
+  items.forEach((item) => (item.genres || []).forEach((g) => counts.set(g, (counts.get(g) || 0) + 1)));
+  const top = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 10).map(([id]) => id);
+  if (!top.length) return;
+  const active = state.filters[kind] || 'all';
+  const all = make('button', `chip${active === 'all' ? ' active' : ''}`, {
+    text: 'All', nav: true, dataset: { genre: 'all', kind }
+  });
+  all.type = 'button';
+  target.appendChild(all);
+  top.forEach((id) => {
+    const label = genreLabel(id);
+    if (!label) return;
+    const b = make('button', `chip${String(active) === String(id) ? ' active' : ''}`, {
+      text: label, nav: true, dataset: { genre: String(id), kind }
+    });
+    b.type = 'button';
+    target.appendChild(b);
+  });
+}
+function renderCatalog(kind) {
+  const ui = CATALOG_UI[kind];
+  if (!ui) return;
+  if (kind === 'discover') renderDiscoverTypes();
+  const pool = catalogPool(kind);
+  renderGenreChips(kind, pool, $(ui.chips));
+  const genre = state.filters[kind] || 'all';
+  const items = genre === 'all' ? pool : pool.filter((item) => (item.genres || []).indexOf(Number(genre)) >= 0);
+  if ($(ui.count)) $(ui.count).textContent = `${items.length} ${ui.unit}`;
+  renderMediaGrid($(ui.grid), items, 'No titles in this category yet.');
+}
+function renderDiscover() { renderCatalog('discover'); }
+function renderMovies() { renderCatalog('movies'); }
+function renderTV() { renderCatalog('tv'); }
+function renderAnime() { renderCatalog('anime'); }
+
+/* ---------- my list ---------- */
+function renderMyList() {
+  const media = state.mediaFav.map(itemByKey).filter(Boolean);
+  if ($('#mylist-media-count')) $('#mylist-media-count').textContent = `${media.length} titles`;
+  renderMediaGrid($('#mylist-media'), media, 'Your list is empty. Add films and series with the + button.');
+
+  const grid = $('#mylist-channels');
+  if (!grid) return;
+  grid.replaceChildren();
+  const list = state.favorites.map(chById).filter(Boolean);
+  if ($('#mylist-channel-count')) $('#mylist-channel-count').textContent = `${list.length} channels`;
+  if (!list.length) { grid.appendChild(emptyState('No favourite channels yet. Press ♥ on any channel.')); return; }
+  list.forEach((ch) => grid.appendChild(channelCard(ch)));
+}
+
+/* ---------- live channels ---------- */
 function renderCatRail() {
   const rail = $('#channel-cats');
   if (!rail) return;
@@ -431,17 +768,20 @@ function filteredChannels() {
 function renderChannels() {
   renderCatRail();
   const grid = $('#channel-grid');
+  if (!grid) return;
   grid.replaceChildren();
   const list = filteredChannels();
-  $('#channels-title').textContent = state.activeCat === 'bein'
-    ? 'beIN Sports · HD · SD · 4K'
-    : UI_CATS[state.activeCat].label;
-  $('#channels-count').textContent = `${list.length} قناة`;
+  if ($('#channels-title')) {
+    $('#channels-title').textContent = state.activeCat === 'bein'
+      ? 'beIN Sports · HD · SD · 4K'
+      : UI_CATS[state.activeCat].label;
+  }
+  if ($('#channels-count')) $('#channels-count').textContent = `${list.length} channels`;
   if (!list.length) {
     const box = emptyState(state.activeCat === 'bein'
-      ? 'ما كايناش قنوات beIN حالياً. استعمل رمز 078030 ولا 062888 باش تتحملو.'
-      : 'لا توجد قنوات في هذه الفئة حالياً. أضف قنواتك من Xtream.');
-    const link = make('button', 'btn-primary', { text: '▤ قنواتي Xtream', nav: true, dataset: { view: 'xtream' } });
+      ? 'No beIN channels available. Use code 078030 or 062888 to load the provider.'
+      : 'No channels in this category yet. Add your own from Xtream.');
+    const link = make('button', 'btn-primary', { text: 'Open provider', nav: true, dataset: { view: 'xtream' } });
     link.type = 'button';
     box.appendChild(link);
     grid.appendChild(box);
@@ -451,7 +791,7 @@ function renderChannels() {
   shown.forEach((ch) => grid.appendChild(channelCard(ch)));
   if (list.length > shown.length) {
     const more = make('button', 'more-channels', {
-      text: `عرض المزيد · ${list.length - shown.length} قناة إضافية`,
+      text: `Show more · ${list.length - shown.length} channels`,
       nav: true
     });
     more.type = 'button';
@@ -464,44 +804,75 @@ function renderChannels() {
   }
 }
 
-/* ---------- المفضلة / السجل ---------- */
+/* ---------- legacy favourites / recent ---------- */
 function renderFavorites() {
   const grid = $('#favorites-grid');
+  if (!grid) return;
   grid.replaceChildren();
   const list = state.favorites.map(chById).filter(Boolean);
-  $('#fav-count').textContent = `${list.length} قناة`;
-  if (!list.length) { grid.appendChild(emptyState('لم تحفظ أي قناة بعد. اضغط على ♥ لإضافة قناة للمفضلة.')); return; }
+  if ($('#fav-count')) $('#fav-count').textContent = `${list.length} channels`;
+  if (!list.length) { grid.appendChild(emptyState('No saved channels yet. Press ♥ on a channel.')); return; }
   list.forEach((ch) => grid.appendChild(channelCard(ch)));
 }
 function renderRecent() {
   const grid = $('#recent-grid');
+  if (!grid) return;
   grid.replaceChildren();
   const list = state.recent.map(chById).filter(Boolean);
-  if (!list.length) { grid.appendChild(emptyState('لم تشاهد أي قناة بعد.')); return; }
+  if (!list.length) { grid.appendChild(emptyState('You have not watched any channel yet.')); return; }
   list.forEach((ch) => grid.appendChild(channelCard(ch)));
 }
 
-/* ---------- البحث ---------- */
-function renderSearch() {
-  const grid = $('#results');
-  if (!grid) return;
-  grid.replaceChildren();
-  const q = state.query.trim().toLowerCase();
-  if (!q) {
-    $('#results-count').textContent = 'اكتب للبحث…';
-    return;
-  }
-  const found = allChannels().filter((ch) => {
-    const p = currentProgram(ch.id) || (state.guide.schedule[ch.id] || [])[0];
+/* ---------- search ---------- */
+function channelSearch(q) {
+  return allChannels().filter((ch) => {
+    const p = currentProgram(ch.id) || ((state.guide && state.guide.schedule[ch.id]) || [])[0];
     return `${ch.name} ${ch.lang} ${ch.country} ${UI_CATS[uiCat(ch)].label} ${p ? p.title : ''}`.toLowerCase().includes(q);
   });
-  $('#results-count').textContent = `${found.length} نتيجة`;
-  if (!found.length) { grid.appendChild(emptyState('لا توجد نتائج مطابقة.')); return; }
-  found.forEach((ch) => grid.appendChild(channelCard(ch)));
+}
+function paintSearchResults(q) {
+  const media = state.mediaResults || [];
+  const channels = q ? channelSearch(q) : [];
+  if ($('#results-count')) {
+    $('#results-count').textContent = q
+      ? `${media.length} titles · ${channels.length} channels`
+      : 'Start typing to search films, series, anime or channels.';
+  }
+  if (q) renderMediaGrid($('#media-results'), media, 'No matching films or series.');
+  else {
+    const mg = $('#media-results');
+    if (mg) mg.replaceChildren();
+  }
+  const grid = $('#results');
+  if (grid) {
+    grid.replaceChildren();
+    if (!q) return;
+    if (!channels.length) grid.appendChild(emptyState('No matching channels.'));
+    else channels.forEach((ch) => grid.appendChild(channelCard(ch)));
+  }
+}
+function renderSearch() {
+  const q = state.query.trim();
+  if (!q) {
+    state.mediaResults = [];
+    paintSearchResults('');
+    return;
+  }
+  state.mediaResults = rememberAll(window.MouadMovies ? MouadMovies.searchLocal(q) : []);
+  paintSearchResults(q);
+
+  clearTimeout(state.searchTimer);
+  state.searchTimer = setTimeout(async () => {
+    if (!window.MouadMovies || state.query.trim() !== q) return;
+    const items = await MouadMovies.search(q);
+    if (state.query.trim() !== q) return;
+    state.mediaResults = rememberAll(unique(items));
+    paintSearchResults(q);
+  }, 380);
 }
 
-/* ---------- جدول المباريات (Fabor TV) ---------- */
-const MATCH_DAYS = [['yesterday', 'الأمس'], ['today', 'اليوم'], ['tomorrow', 'الغد']];
+/* ---------- matches ---------- */
+const MATCH_DAYS = [['yesterday', 'Yesterday'], ['today', 'Today'], ['tomorrow', 'Tomorrow']];
 const MATCH_DAY_LABEL = Object.fromEntries(MATCH_DAYS);
 const MATCH_STORE = 'touili.matches';
 const MATCH_REMOTE = 'https://touili-tv-909018.touili-tv-2026.workers.dev/matches';
@@ -523,7 +894,7 @@ function matchCacheSet(day, data) {
     const trimmed = {};
     ['yesterday', 'today', 'tomorrow'].forEach((k) => { if (all[k]) trimmed[k] = all[k]; });
     localStorage.setItem(MATCH_STORE, JSON.stringify(trimmed));
-  } catch (e) { /* stockage indisponible */ }
+  } catch (e) { /* storage unavailable */ }
 }
 function matchesFor(day) {
   if (state.matches[day]) return state.matches[day];
@@ -560,6 +931,7 @@ function loadMatches(day = state.matchesDay, force = false) {
         if (changed) renderMatches();
         else updateMatchesNote(json);
       }
+      if (state.view === 'home') renderHomeMatches();
       const box = $('#match-detail');
       if (state.matchSel && box && !box.hidden) {
         const m = (json.matches || []).find((x) => x.id === state.matchSel);
@@ -568,18 +940,19 @@ function loadMatches(day = state.matchesDay, force = false) {
       }
     })
     .catch(() => {
-      state.matchesError = 'تعذّر تحميل جدول المباريات — تحقّق من الاتصال أو أعد المحاولة.';
+      state.matchesError = 'Could not load fixtures — check your connection.';
       if (state.matchesBusy === key) state.matchesBusy = '';
       if (state.view === 'matches' && state.matchesDay === key) renderMatches();
+      if (state.view === 'home') renderHomeMatches();
     })
     .finally(() => { if (state.matchesBusy === key) state.matchesBusy = ''; });
 }
 function matchStatusLabel(m) {
   if (!m) return '';
-  if (m.status === 'live') return 'مباشر';
-  if (m.status === 'finished') return 'انتهت';
-  if (m.status === 'soon') return 'بعد قليل';
-  if (m.status === 'not-started') return 'لم تبدأ';
+  if (m.status === 'live') return 'LIVE';
+  if (m.status === 'finished') return 'FULL TIME';
+  if (m.status === 'soon') return 'SOON';
+  if (m.status === 'not-started') return 'NOT STARTED';
   return m.statusText || '—';
 }
 function teamName(m, i) {
@@ -621,7 +994,7 @@ function matchCard(m) {
     mid.appendChild(make('span', 'match-time', { text: m.time || '' }));
   } else {
     mid.appendChild(make('b', 'match-time big', { text: m.time || '--:--' }));
-    mid.appendChild(make('span', 'match-time', { text: m.status === 'soon' ? 'بعد قليل' : 'لم تبدأ' }));
+    mid.appendChild(make('span', 'match-time', { text: m.status === 'soon' ? 'SOON' : 'UPCOMING' }));
   }
   row.append(home, mid, away);
   card.appendChild(row);
@@ -650,7 +1023,7 @@ function beinChips(target, limit = 10, compact = false) {
     b.appendChild(make('span', null, { text: label }));
     target.appendChild(b);
   });
-  if (!list.length) target.appendChild(emptyState('لا توجد قنوات beIN متاحة حالياً.'));
+  if (!list.length) target.appendChild(emptyState('No beIN channels available right now.'));
 }
 function updateMatchesNote(data) {
   const el = $('#matches-updated');
@@ -659,8 +1032,8 @@ function updateMatchesNote(data) {
   el.textContent = state.matchesError
     ? state.matchesError
     : data
-      ? `آخر تحديث ${fmt(data.updated || Date.now())} · المصدر Fabor TV`
-      : state.matchesBusy ? 'جاري تحميل المباريات…' : '—';
+      ? `Updated ${fmt(data.updated || Date.now())} · Fabor TV`
+      : state.matchesBusy ? 'Loading fixtures…' : '—';
 }
 function renderMatches() {
   const previous = document.activeElement;
@@ -679,7 +1052,6 @@ function renderMatches() {
     });
     if (keepTab) tabs.querySelector(`[data-mday="${state.matchesDay}"]`)?.focus({ preventScroll: true });
   }
-  /* Les puces beIN ne changent pas : on ne les reconstruit pas (focus TV stable). */
   const bein = $('#matches-bein');
   if (bein && !bein.children.length) beinChips(bein, 10);
 
@@ -688,12 +1060,12 @@ function renderMatches() {
   listEl.replaceChildren();
   const data = matchesFor(state.matchesDay);
   const matches = (data && data.matches) || [];
-  if ($('#matches-count')) $('#matches-count').textContent = `${matches.length} مباراة`;
+  if ($('#matches-count')) $('#matches-count').textContent = `${matches.length} matches`;
   updateMatchesNote(data);
   if (!matches.length) {
     listEl.appendChild(emptyState(state.matchesBusy
-      ? 'جاري تحميل جدول المباريات…'
-      : 'لا توجد مباريات في هذا اليوم حالياً.'));
+      ? 'Loading fixtures…'
+      : 'No matches scheduled for this day yet.'));
     return;
   }
   matches.forEach((m) => listEl.appendChild(matchCard(m)));
@@ -742,69 +1114,157 @@ function openBeinChannels() {
   showView('channels');
 }
 
-/* ---------- الإعدادات ---------- */
+/* ---------- media detail ---------- */
+function openMedia(item, skipDetail = false) {
+  if (!item) return;
+  rememberItem(item);
+  state.mediaSel = item;
+  const box = $('#movie-detail');
+  if (!box) return;
+  box.hidden = false;
+
+  if ($('#mv-backdrop')) {
+    const art = backdropUrl(item, 'w1280');
+    $('#mv-backdrop').style.backgroundImage = art ? `url("${art}")` : '';
+  }
+  const poster = $('#mv-poster');
+  if (poster) {
+    poster.src = posterUrl(item, 'w500');
+    poster.alt = item.title || '';
+    poster.onerror = () => {
+      const fb = fallbackPoster(item);
+      if (fb && poster.src !== fb) poster.src = fb;
+    };
+  }
+  if ($('#mv-kicker')) $('#mv-kicker').textContent = item.type === 'tv' ? 'SERIES' : 'FILM';
+  if ($('#mv-title')) $('#mv-title').textContent = item.title || 'Untitled';
+  if ($('#mv-meta')) {
+    const bits = [];
+    if (item.year) bits.push(item.year);
+    if (item.seasons) bits.push(`${item.seasons} season${item.seasons > 1 ? 's' : ''}`);
+    if (item.runtime) bits.push(`${item.runtime} min`);
+    if (item.rating) bits.push(`★ ${item.rating}`);
+    if (item.votes) bits.push(`${Intl.NumberFormat('en', { notation: 'compact' }).format(item.votes)} votes`);
+    $('#mv-meta').textContent = bits.join('  ·  ');
+  }
+  const genres = $('#mv-genres');
+  if (genres) {
+    genres.replaceChildren();
+    ((item.genres || []).slice(0, 5)).forEach((id) => {
+      const name = genreLabel(id);
+      if (name) genres.appendChild(make('span', 'mv-genre', { text: name }));
+    });
+  }
+  if ($('#mv-overview')) $('#mv-overview').textContent = item.overview || 'No synopsis available yet.';
+  syncMediaFavButtons();
+  renderSimilar(item);
+  requestAnimationFrame(() => $('#mv-close')?.focus({ preventScroll: true }));
+
+  if (!skipDetail && window.MouadMovies) {
+    MouadMovies.detail(item).then((full) => {
+      if (!full || state.mediaSel !== item) return;
+      state.mediaSel = Object.assign({}, item, full);
+      rememberItem(state.mediaSel);
+      persistMediaIndex();
+      openMedia(state.mediaSel, true);
+    }).catch(() => {});
+  }
+}
+function closeMedia() {
+  const box = $('#movie-detail');
+  if (box) box.hidden = true;
+  state.mediaSel = null;
+}
+function renderSimilar(item) {
+  const row = $('#mv-similar');
+  if (!row || !window.MouadMovies) return;
+  renderMediaRow(row, MouadMovies.similar(item, 12));
+}
+function playMedia(item) {
+  if (!item) return;
+  addContinue(item);
+  const url = window.MouadMovies ? MouadMovies.watchUrl(item) : 'https://vivarium.st/';
+  if (window.MouadApp && typeof window.MouadApp.openExternal === 'function') {
+    try { window.MouadApp.openExternal(url); toast('Opening Vivarium player…'); return; } catch (e) { /* fall through */ }
+  }
+  const win = window.open(url, '_blank', 'noopener');
+  if (!win) {
+    toast('Open Vivarium in your browser to play this title.');
+    try { location.href = url; } catch (e) { /* ignored */ }
+  } else {
+    toast('Opened in a new window');
+  }
+}
+
+/* ---------- settings ---------- */
 function renderSettings() {
   const s = loadSettings();
   if ($('#set-quality')) $('#set-quality').value = s.quality || 'auto';
-  if ($('#set-lang')) $('#set-lang').value = s.lang || 'ar';
+  if ($('#set-lang')) $('#set-lang').value = s.lang || 'en';
   if ($('#set-theme')) $('#set-theme').value = s.theme || 'violet';
   const c = navigator.connection || {};
-  if ($('#net-type')) $('#net-type').textContent = c.effectiveType || 'غير معروف';
-  if ($('#net-online')) $('#net-online').textContent = navigator.onLine ? 'متصل' : 'غير متصل';
+  if ($('#net-type')) $('#net-type').textContent = c.effectiveType || 'unknown';
+  if ($('#net-online')) $('#net-online').textContent = navigator.onLine ? 'Online' : 'Offline';
 }
 function bindSettings() {
   $('#set-quality')?.addEventListener('change', (e) => {
     saveSettings({ quality: e.target.value });
     if (state.current && $('#player-video')) tune(state.current, true);
-    toast('تم حفظ جودة البث');
+    toast('Streaming quality saved');
   });
   $('#set-lang')?.addEventListener('change', (e) => {
     saveSettings({ lang: e.target.value });
     document.documentElement.lang = e.target.value;
-    toast('تم حفظ اللغة');
+    toast('Language saved');
   });
   $('#set-theme')?.addEventListener('change', (e) => {
     saveSettings({ theme: e.target.value });
     document.body.classList.toggle('calm', e.target.value === 'dark');
-    toast('تم تحديث المظهر');
+    toast('Appearance updated');
   });
   $('#reset-settings')?.addEventListener('click', () => {
-    [FAV_KEY, RECENT_KEY, SET_KEY].forEach((k) => localStorage.removeItem(k));
+    [FAV_KEY, RECENT_KEY, SET_KEY, MEDIA_FAV_KEY, MEDIA_CONTINUE_KEY, MEDIA_STORE_KEY, 'mouad.catalog.v2'].forEach((k) => {
+      try { localStorage.removeItem(k); } catch (e) { /* ignored */ }
+    });
     state.favorites = [];
     state.recent = [];
+    state.mediaFav = [];
+    state.continue = [];
     document.body.classList.remove('calm');
-    document.documentElement.lang = 'ar';
+    document.documentElement.lang = 'en';
     renderSettings();
     renderCurrent();
-    toast('تمت إعادة الضبط');
+    toast('App reset');
   });
 }
 
-/* ---------- المشغّل ---------- */
+/* ---------- player ---------- */
 function showStageError(msg) {
   const box = $('#stage-error');
   if (!box) return;
-  box.textContent = msg;
+  const span = box.querySelector('span');
+  if (span) span.textContent = msg;
+  else box.textContent = msg;
   box.hidden = false;
 }
 function attachHls(video, url, errorBox) {
   const fail = (msg) => {
     if (fallbackToWorking(msg)) return;
     setLoading(false);
-    if (errorBox) { errorBox.textContent = msg; errorBox.hidden = false; }
+    if (errorBox) { showStageError(msg); }
   };
-  if (!url) { fail('لا يوجد بث مرتبط بهذه القناة.'); return null; }
+  if (!url) { fail('No stream is linked to this channel.'); return null; }
   if (/\.ts(?:\?|$)/i.test(url)) {
     setLoading(true);
     video.src = url;
     video.addEventListener('loadedmetadata', () => ensureAudio(), { once: true });
-    video.addEventListener('error', () => fail('تعذّر تشغيل البث'), { once: true });
+    video.addEventListener('error', () => fail('Could not play this stream'), { once: true });
     return null;
   }
   if (window.Hls && Hls.isSupported()) {
     const hls = new Hls(hlsOptions());
     let retries = 0;
-    setLoading(true, 'جاري تحميل البث…');
+    setLoading(true, 'Loading stream…');
     hls.loadSource(url);
     hls.attachMedia(video);
     hls.on(Hls.Events.MANIFEST_PARSED, (_e, data) => {
@@ -816,8 +1276,8 @@ function attachHls(video, url, errorBox) {
       ensureAudio();
     });
     if (Hls.Events.AUDIO_TRACKS_UPDATED) {
-      hls.on(Hls.Events.AUDIO_TRACKS_UPDATED, (_e, data) => {
-        if (data && data.audioTracks && data.audioTracks.length && hls.audioTrack < 0) hls.audioTrack = 0;
+      hls.on(Hls.Events.AUDIO_TRACKS_UPDATED, () => {
+        if (hls.audioTracks && hls.audioTracks.length && hls.audioTrack < 0) hls.audioTrack = 0;
         ensureAudio();
       });
     }
@@ -825,43 +1285,40 @@ function attachHls(video, url, errorBox) {
     hls.on(Hls.Events.ERROR, (_e, d) => {
       if (!d.fatal) return;
       const status = d.response && d.response.status;
-      /* رفض نهائي (403 / 404 / 458) : نحوّل مباشرة لقناة تعمل. */
       if (status && [403, 404, 458].indexOf(status) >= 0) {
-        fail(`القناة غير متاحة (${status}) — تم التحويل لقناة تعمل`);
+        fail(`Channel unavailable (${status}) — switching to a working stream`);
         return;
       }
-      /* 502 / 520 = hoquet du proxy : on réessaie avant de changer de chaîne
-         (un changement de chaîne à chaque hoquet faisait « couper » l'image). */
       if (status && [502, 520].indexOf(status) >= 0) {
         if (retries < (app ? 2 : 0)) {
           retries += 1;
-          setLoading(true, 'جاري إعادة الاتصال…');
+          setLoading(true, 'Reconnecting…');
           hls.startLoad();
           playWhenReady(video);
-        } else fail(`القناة غير متاحة (${status}) — تم التحويل لقناة تعمل`);
+        } else fail(`Channel unavailable (${status}) — switching to a working stream`);
         return;
       }
       if (d.details === 'bufferAppendError') {
         if (retries < (app ? 6 : 4)) {
           retries += 1;
-          setLoading(true, 'جاري استعادة البث…');
+          setLoading(true, 'Recovering stream…');
           if (typeof hls.flushBuffer === 'function') hls.flushBuffer();
           hls.startLoad();
           playWhenReady(video);
-        } else fail('تعذّر تشغيل البث: خطأ في بيانات القناة');
+        } else fail('Could not play this stream: channel data error');
         return;
       }
       if (d.type === Hls.ErrorTypes.NETWORK_ERROR && retries < (app ? 5 : 3)) {
         retries += 1;
-        setLoading(true, 'جاري إعادة الاتصال…');
+        setLoading(true, 'Reconnecting…');
         hls.startLoad();
         playWhenReady(video);
       } else if (d.type === Hls.ErrorTypes.MEDIA_ERROR && retries < (app ? 4 : 3)) {
         retries += 1;
-        setLoading(true, 'جاري استعادة البث…');
+        setLoading(true, 'Recovering stream…');
         hls.recoverMediaError();
         playWhenReady(video);
-      } else fail(`تعذّر تشغيل البث: ${d.details || 'خطأ في الشبكة'}`);
+      } else fail(`Could not play this stream: ${d.details || 'network error'}`);
     });
     return hls;
   }
@@ -871,12 +1328,9 @@ function attachHls(video, url, errorBox) {
     video.addEventListener('loadedmetadata', () => ensureAudio(), { once: true });
     return null;
   }
-  fail('المشغّل غير مدعوم في هذا المتصفح.');
+  fail('Player not supported in this browser.');
   return null;
 }
-
-/* بعض مزوّدي Xtream يرجّعون MP2T خام بدل playlist رغم أن الرابط ينتهي بـ m3u8.
-   نكتشف ذلك مرة واحدة لكل رابط ونشغّله كـ <video src> بدل hls.js. */
 function prepareStream(url) {
   if (state.rawCache[url] !== undefined) return Promise.resolve(state.rawCache[url]);
   if (!/xt\/p\?u=|\/live\//.test(url)) return Promise.resolve(false);
@@ -904,7 +1358,7 @@ function stopPlayback() {
   if (!v) return;
   v.pause();
   v.removeAttribute('src');
-  try { v.load(); } catch (e) { /* ignoré */ }
+  try { v.load(); } catch (e) { /* ignored */ }
 }
 function tune(id, silent = false, isFallback = false) {
   const ch = chById(id);
@@ -912,33 +1366,31 @@ function tune(id, silent = false, isFallback = false) {
   stopPlayback();
   if (!isFallback) state.fallbackCount = 0;
   state.current = id;
-  const p = currentProgram(id) || (state.guide.schedule[id] || [])[0];
+  const p = currentProgram(id) || ((state.guide && state.guide.schedule[id]) || [])[0];
 
   if ($('#player-logo')) $('#player-logo').textContent = ch.logo;
   if ($('#player-channel')) $('#player-channel').textContent = ch.name;
-  if ($('#player-program')) $('#player-program').textContent = p ? `${p.title} · ${fmt(p.start)}–${fmt(p.end)}` : 'بث مباشر';
+  if ($('#player-program')) $('#player-program').textContent = p ? `${p.title} · ${fmt(p.start)}–${fmt(p.end)}` : 'Live stream';
   if ($('#stage-error')) $('#stage-error').hidden = true;
 
   const video = $('#player-video');
   if (video) {
     state.userMuted = false;
     ensureAudio(true);
-    $('#ctrl-play').textContent = '⏸';
+    if ($('#ctrl-play')) $('#ctrl-play').textContent = '⏸';
     const src = streamFor(id);
     const url = appSafeUrl(ch, workingUrlFor(ch) || (src && src.url));
-    if (url && url !== (src && src.url) && !isFallback) toast('تم التحويل إلى بث بديل يعمل');
-    /* Les chaînes de la bibliothèque embarquée sont des playlists vérifiées :
-       inutile de refaire une sonde réseau (≈1 s perdue à chaque zapping). */
+    if (url && url !== (src && src.url) && !isFallback) toast('Switched to a working backup stream');
     const probe = ch.embedded ? Promise.resolve(false) : prepareStream(url || '');
     probe.then((raw) => {
       if (state.current !== id) return;
-      setLoading(true, raw ? 'جاري البث…' : 'جاري تحميل البث…');
+      setLoading(true, raw ? 'Starting stream…' : 'Loading stream…');
       if (raw && url) {
         video.src = url;
         video.addEventListener('loadedmetadata', () => ensureAudio(), { once: true });
         video.addEventListener('error', () => {
           if (state.current === id && (state.fallbackCount || 0) < 3) {
-            fallbackToWorking('هذه القناة لا تبث حالياً — تم التحويل لقناة تعمل');
+            fallbackToWorking('This channel is offline — switching to a working stream');
           }
         }, { once: true });
       } else {
@@ -957,13 +1409,13 @@ function tune(id, silent = false, isFallback = false) {
 function togglePlay() {
   const v = $('#player-video');
   if (!v) return;
-  if (!state.current || !streamFor(state.current)) { toast('اختر قناة أولاً'); return; }
+  if (!state.current || !streamFor(state.current)) { toast('Choose a channel first'); return; }
   if (v.paused) {
-    setLoading(true, 'جاري تحميل البث…');
+    setLoading(true, 'Loading stream…');
     ensureAudio();
-    v.play().catch(() => { setLoading(false); toast('تعذّر بدء التشغيل'); });
+    v.play().catch(() => { setLoading(false); toast('Could not start playback'); });
   } else v.pause();
-  $('#ctrl-play').textContent = v.paused ? '▶' : '⏸';
+  if ($('#ctrl-play')) $('#ctrl-play').textContent = v.paused ? '▶' : '⏸';
 }
 function toggleMute() {
   const v = $('#player-video');
@@ -974,9 +1426,8 @@ function toggleMute() {
 }
 function toggleAudio() {
   toggleMute();
-  toast($('#player-video').muted ? 'الصوت مكتوم' : 'الصوت مفعّل');
+  toast($('#player-video').muted ? 'Sound muted' : 'Sound on');
 }
-/* أول تفاعل بالريموت أو باللمس يسمح بالصوت حتى لو منع المتصفح التشغيل التلقائي. */
 function unlockAudio() {
   const v = $('#player-video');
   if (!v || unlockAudio._done) return;
@@ -988,10 +1439,10 @@ function unlockAudio() {
 }
 function toggleSubtitles() {
   const b = $('#ctrl-sub');
+  if (!b) return;
   b.classList.toggle('on');
-  toast(b.classList.contains('on') ? 'الترجمة مفعّلة' : 'الترجمة متوقفة');
+  toast(b.classList.contains('on') ? 'Subtitles on' : 'Subtitles off');
 }
-/* ضغطة واحدة على القناة → ملء الشاشة. ضغطة OK / ⛶ → تصغير + القنوات على الجنب. */
 function setStageMode(mode) {
   state.stageMode = mode === 'full' ? 'full' : 'split';
   const full = state.stageMode === 'full';
@@ -1000,7 +1451,7 @@ function setStageMode(mode) {
   const btn = $('#ctrl-full');
   if (btn) {
     btn.textContent = full ? '⤡' : '⛶';
-    btn.title = full ? 'تصغير وعرض القنوات (OK)' : 'ملء الشاشة';
+    btn.title = full ? 'Exit full screen (OK)' : 'Full screen';
   }
   const hint = $('#stage-hint');
   if (hint) hint.hidden = !full;
@@ -1009,7 +1460,7 @@ function setStageMode(mode) {
   if (full) {
     const stage = $('.player-stage');
     if (stage && stage.requestFullscreen && !document.fullscreenElement) {
-      stage.requestFullscreen().catch(() => { /* الحل الاحتياطي عبر CSS */ });
+      stage.requestFullscreen().catch(() => { /* CSS fallback */ });
     }
     requestAnimationFrame(() => {
       if (v && full) v.focus({ preventScroll: true });
@@ -1033,7 +1484,7 @@ function refreshProgress() {
   $('#stage-progress-bar').style.width = `${pct}%`;
 }
 
-/* توافق مع منطق Xtream */
+/* ---------- player queue ---------- */
 function renderQueue() {
   const list = $('#player-queue');
   if (!list) return;
@@ -1041,9 +1492,9 @@ function renderQueue() {
   let items = beinChannels();
   if (state.quickQuality !== 'all') items = items.filter((c) => beinQuality(c) === state.quickQuality);
   const shown = items.slice(0, 48);
-  if ($('#quick-count')) $('#quick-count').textContent = `${items.length} قناة`;
+  if ($('#quick-count')) $('#quick-count').textContent = `${items.length} channels`;
   if (!shown.length) {
-    list.appendChild(emptyState('ما كايناش قنوات beIN. اربط رمز 078030 ولا 062888.'));
+    list.appendChild(emptyState('No beIN channels. Load provider code 078030 or 062888.'));
     return;
   }
   shown.forEach((ch) => {
@@ -1052,7 +1503,7 @@ function renderQueue() {
     b.appendChild(logoNode(ch));
     const body = make('div');
     body.appendChild(make('b', null, { text: ch.name }));
-    body.appendChild(make('small', null, { text: `${beinQuality(ch)} · بث مباشر` }));
+    body.appendChild(make('small', null, { text: `${beinQuality(ch)} · Live stream` }));
     b.appendChild(body);
     b.appendChild(make('span', 'q-badge', { text: beinQuality(ch) }));
     b.classList.toggle('active', state.current === ch.id);
@@ -1061,13 +1512,17 @@ function renderQueue() {
   $$('.quick-filter').forEach((el) => el.classList.toggle('active', el.dataset.q === state.quickQuality));
 }
 function buildChips() { if (state.view === 'channels') renderCatRail(); }
-function renderGuide() { /* الواجهة الجديدة لا تعرض جدول EPG منفصل */ }
+function renderGuide() { /* no separate EPG screen */ }
 
-/* ---------- التنقّل ---------- */
+/* ---------- navigation ---------- */
 function navItems() {
+  const modal = $('#movie-detail');
   const detail = $('#match-detail');
   const intro = $('#intro');
-  const scope = (detail && !detail.hidden) ? detail : (intro && !intro.hidden) ? intro : $('#app-shell');
+  const scope = (modal && !modal.hidden) ? modal
+    : (detail && !detail.hidden) ? detail
+      : (intro && !intro.hidden) ? intro
+        : $('#app-shell');
   if (!scope) return [];
   return $$('[data-nav]', scope).filter((el) => {
     if (el.disabled || el.hidden) return false;
@@ -1108,7 +1563,8 @@ function moveFocus(dir) {
 }
 function canonical(view) {
   if (view === 'live') return 'player';
-  if (view === 'guide' || view === 'sources') return view === 'guide' ? 'channels' : 'about';
+  if (view === 'guide') return 'channels';
+  if (view === 'sources') return 'about';
   return VIEW_TITLES[view] ? view : 'home';
 }
 function showView(view) {
@@ -1116,18 +1572,28 @@ function showView(view) {
   state.view = v;
   $$('.screen').forEach((s) => { s.hidden = s.id !== `screen-${v}`; });
   $$('.side-item').forEach((b) => b.classList.toggle('active', b.dataset.view === v));
-  if ($('#crumb')) {
+  if ($('#crumb') && VIEW_TITLES[v]) {
     $('#crumb').textContent = VIEW_TITLES[v][0];
     $('#crumb-sub').textContent = VIEW_TITLES[v][1];
   }
   renderCurrent();
   requestAnimationFrame(() => {
-    const first = v === 'search' ? $('#search-input') : navItems()[0];
-    if (first) first.focus({ preventScroll: true });
+    if (v === 'search') {
+      $('#search-input')?.focus({ preventScroll: true });
+      return;
+    }
+    const side = $(`.side-item[data-view="${v}"]`);
+    if (side) side.focus({ preventScroll: true });
+    else navItems()[0]?.focus({ preventScroll: true });
   });
 }
 function renderCurrent() {
   if (state.view === 'home') renderHome();
+  else if (state.view === 'discover') renderDiscover();
+  else if (state.view === 'movies') renderMovies();
+  else if (state.view === 'tv') renderTV();
+  else if (state.view === 'anime') renderAnime();
+  else if (state.view === 'mylist') renderMyList();
   else if (state.view === 'channels') renderChannels();
   else if (state.view === 'favorites') renderFavorites();
   else if (state.view === 'recent') renderRecent();
@@ -1135,8 +1601,7 @@ function renderCurrent() {
   else if (state.view === 'search') renderSearch();
   else if (state.view === 'xtream') xtRender();
   else if (state.view === 'player' && !state.current && $('#stage-error')) {
-    $('#stage-error').textContent = 'اختر قناة من «جميع القنوات» لبدء البث.';
-    $('#stage-error').hidden = false;
+    showStageError('Choose a channel from Live TV to start watching.');
   }
   else if (state.view === 'settings') renderSettings();
   else if (state.view === 'about' && $('#about-channels')) $('#about-channels').textContent = allChannels().length;
@@ -1145,11 +1610,14 @@ function renderCurrent() {
 function onKeyDown(e) {
   const intro = $('#intro');
   const introOpen = !!intro && !intro.hidden;
+  const modal = $('#movie-detail');
+  const modalOpen = !!modal && !modal.hidden;
   const native = ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName);
   const arrows = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'];
 
   if (e.key === 'Escape') {
     e.preventDefault();
+    if (modalOpen) { closeMedia(); return; }
     const detail = $('#match-detail');
     if (detail && !detail.hidden) { closeMatchDetail(); showView('matches'); return; }
     if (introOpen) { xtHideIntro(); return; }
@@ -1158,7 +1626,7 @@ function onKeyDown(e) {
     showView('home');
     return;
   }
-  if (introOpen && arrows.includes(e.key)) {
+  if ((introOpen || modalOpen) && arrows.includes(e.key)) {
     e.preventDefault(); moveFocus(e.key.replace('Arrow', '').toLowerCase()); return;
   }
   if (native) return;
@@ -1175,36 +1643,64 @@ function onKeyDown(e) {
   }
   if (e.key === 'Enter' && e.target.tagName !== 'BUTTON') {
     e.preventDefault();
-    if (e.target.dataset.fav) toggleFav(e.target.dataset.fav);
-    else if (e.target.dataset.ch) tune(e.target.dataset.ch);
-    else if (e.target.dataset.match) openMatchDetail(e.target.dataset.match);
-    else if (e.target.dataset.mday) { state.matchesDay = e.target.dataset.mday; renderMatches(); loadMatches(state.matchesDay); }
-    else if (e.target.dataset.view) showView(e.target.dataset.view);
-    else if (e.target.dataset.cat) { state.activeCat = e.target.dataset.cat; showView('channels'); }
+    const el = e.target;
+    if (el.dataset.fav) toggleFav(el.dataset.fav);
+    else if (el.dataset.ch) tune(el.dataset.ch);
+    else if (el.dataset.match) openMatchDetail(el.dataset.match);
+    else if (el.dataset.mday) { state.matchesDay = el.dataset.mday; renderMatches(); loadMatches(state.matchesDay); }
+    else if (el.dataset.media) { const item = itemByKey(el.dataset.media); if (item) openMedia(item); }
+    else if (el.dataset.view) showView(el.dataset.view);
+    else if (el.dataset.cat) { state.activeCat = el.dataset.cat; showView('channels'); }
+    else if (el.dataset.heroPlay != null) heroPlay();
+    else if (el.dataset.heroInfo != null) heroInfo();
     return;
   }
-  if (introOpen) return;
+  if (introOpen || modalOpen) return;
   if (e.key === 'r' || e.key === 'R') {
     e.preventDefault();
-    if (state.current) { tune(state.current, true); toast('جاري إعادة تحميل البث'); }
+    if (state.current) { tune(state.current, true); toast('Reloading stream'); }
     return;
   }
-  if (e.key === 'h' || e.key === 'H') showView('home');
-  else if (e.key === 'l' || e.key === 'L') showView('player');
-  else if (e.key === 'c' || e.key === 'C') showView('channels');
-  else if (e.key === 'g' || e.key === 'G') showView('matches');
-  else if (e.key === 's' || e.key === 'S') showView('search');
-  else if (e.key === 'x' || e.key === 'X') showView('xtream');
+  const keys = {
+    h: 'home', d: 'discover', b: 'movies', t: 'tv', a: 'anime', l: 'player',
+    c: 'channels', g: 'matches', y: 'mylist', s: 'search', x: 'xtream'
+  };
+  const k = String(e.key || '').toLowerCase();
+  if (keys[k]) showView(keys[k]);
 }
 function onDocumentClick(e) {
   if (e.target.id === 'match-detail') { closeMatchDetail(); return; }
-  if (e.target.closest('[data-fav]')) { toggleFav(e.target.closest('[data-fav]').dataset.fav); return; }
+  if (e.target.id === 'movie-detail') { closeMedia(); return; }
+  if (e.target.closest('[data-mv-close]')) { closeMedia(); return; }
+  if (e.target.closest('[data-mv-play]')) { playMedia(state.mediaSel); return; }
+  if (e.target.closest('[data-mv-list]')) { toggleMediaFav(state.mediaSel); return; }
   if (e.target.closest('[data-match-close]')) { closeMatchDetail(); return; }
   if (e.target.closest('[data-md-bein]')) { openBeinChannels(); return; }
+  if (e.target.closest('[data-clear-continue]')) { removeContinue(); return; }
+  if (e.target.closest('[data-hero-play]')) { heroPlay(); return; }
+  if (e.target.closest('[data-hero-info]')) { heroInfo(); return; }
+  const dot = e.target.closest('[data-hero-dot]');
+  if (dot) { state.heroSlide = Number(dot.dataset.heroDot) || 0; renderHero(); return; }
+  if (e.target.closest('[data-fav]')) { toggleFav(e.target.closest('[data-fav]').dataset.fav); return; }
   const mday = e.target.closest('[data-mday]');
   if (mday) { state.matchesDay = mday.dataset.mday; renderMatches(); loadMatches(state.matchesDay); return; }
   const match = e.target.closest('[data-match]');
   if (match) { openMatchDetail(match.dataset.match); return; }
+  const mediaEl = e.target.closest('[data-media]');
+  if (mediaEl) { const item = itemByKey(mediaEl.dataset.media); if (item) openMedia(item); return; }
+  const dtype = e.target.closest('[data-dtype]');
+  if (dtype) {
+    state.discoverType = dtype.dataset.dtype || 'all';
+    state.filters.discover = 'all';
+    renderCatalog('discover');
+    return;
+  }
+  const genre = e.target.closest('[data-genre]');
+  if (genre) {
+    state.filters[genre.dataset.kind] = genre.dataset.genre;
+    renderCatalog(genre.dataset.kind);
+    return;
+  }
   const cat = e.target.closest('[data-cat]');
   if (cat) { state.activeCat = cat.dataset.cat; showView('channels'); return; }
   const view = e.target.closest('[data-view]');
@@ -1213,7 +1709,7 @@ function onDocumentClick(e) {
   if (ch) { closeMatchDetail(); tune(ch.dataset.ch); return; }
 }
 
-/* ---------- الساعة ---------- */
+/* ---------- clock ---------- */
 function updateClock() {
   if ($('#clock-time')) $('#clock-time').textContent = fmt(state.now.getTime());
   if ($('#clock-date')) $('#clock-date').textContent = fmtDate(state.now);
@@ -1226,42 +1722,45 @@ function onTick() {
   const slot = Math.floor((state.now.getTime() - state.guide.start.getTime()) / state.guide.slotMs);
   if (slot !== state.lastSlot) {
     state.lastSlot = slot;
-    renderCurrent();
+    if (['home', 'channels', 'favorites', 'recent', 'search'].includes(state.view)) renderCurrent();
   }
   if (!document.hidden && (state.view === 'matches' || matchesFor(state.matchesDay))) loadMatches(state.matchesDay);
 }
 
-/* ---------- البدء ---------- */
+/* ---------- boot ---------- */
 function init() {
   state.guide = buildGuideData(state.now);
   state.favorites = loadArray(FAV_KEY);
   state.recent = loadArray(RECENT_KEY);
+  state.mediaIndex = loadStore(MEDIA_STORE_KEY);
+  loadMediaFav();
+  loadContinue();
   const s = loadSettings();
-  document.documentElement.lang = s.lang || 'ar';
+  document.documentElement.lang = s.lang || 'en';
   document.body.classList.toggle('calm', s.theme === 'dark');
 
   xtInit();
   updateLiveCount();
+  buildHeroSlides();
   renderQueue();
   renderHome();
   renderChannels();
   renderFavorites();
   renderRecent();
+  renderMyList();
   renderSettings();
   updateClock();
   bindSettings();
 
   $('#btn-search')?.addEventListener('click', () => showView('search'));
   $('#btn-refresh')?.addEventListener('click', () => {
-    if (state.view === 'matches') { loadMatches(state.matchesDay, true); toast('جاري تحديث المباريات'); }
+    if (state.view === 'matches') { loadMatches(state.matchesDay, true); toast('Refreshing fixtures'); }
     else if (XT.base && XT.user) xtConnect(true);
-    else { renderCurrent(); toast('تم تحديث القنوات'); }
+    else { renderCurrent(); toast('Channels refreshed'); }
   });
   $('#btn-settings')?.addEventListener('click', () => showView('settings'));
-  $('#hero-play')?.addEventListener('click', () => tune(HERO_SLIDES[state.heroSlide].ch));
-  $('#hero-more')?.addEventListener('click', () => showView('channels'));
   $('#clear-recent')?.addEventListener('click', () => {
-    state.recent = []; saveArray(RECENT_KEY, []); renderRecent(); toast('تم مسح السجل');
+    state.recent = []; saveArray(RECENT_KEY, []); renderRecent(); toast('History cleared');
   });
   $('#search-input')?.addEventListener('input', (e) => {
     state.query = e.target.value;
@@ -1272,7 +1771,7 @@ function init() {
   $('#ctrl-audio')?.addEventListener('click', toggleAudio);
   $('#ctrl-sub')?.addEventListener('click', toggleSubtitles);
   $('#ctrl-reload')?.addEventListener('click', () => {
-    if (state.current) { tune(state.current, true); toast('جاري إعادة تحميل البث'); }
+    if (state.current) { tune(state.current, true); toast('Reloading stream'); }
   });
   $('#ctrl-full')?.addEventListener('click', toggleFullscreen);
   $$('.quick-filter').forEach((b) => b.addEventListener('click', () => {
@@ -1294,13 +1793,13 @@ function init() {
   });
   $('#player-video')?.addEventListener('loadedmetadata', () => ensureAudio());
   document.addEventListener('visibilitychange', () => { if (!document.hidden) ensureAudio(); });
-  $('#player-video')?.addEventListener('waiting', () => setLoading(true, 'جاري تحميل البث…'));
+  $('#player-video')?.addEventListener('waiting', () => setLoading(true, 'Loading stream…'));
   $('#player-video')?.addEventListener('pause', () => { if ($('#ctrl-play')) $('#ctrl-play').textContent = '▶'; });
   $('#player-video')?.addEventListener('error', () => {
     const v = $('#player-video');
     if (!v || (!v.getAttribute('src') && !v.currentSrc)) return;
     setLoading(false);
-    showStageError('تعذّر تشغيل البث حالياً · جرّب قناة أخرى.');
+    showStageError('Could not play this stream · try another channel.');
   });
 
   document.addEventListener('click', onDocumentClick);
@@ -1309,7 +1808,7 @@ function init() {
   document.addEventListener('keydown', unlockAudio, true);
   window.addEventListener('resize', () => { if (state.view === 'channels') renderChannels(); });
 
-  /* لا تشغيل تلقائي عند فتح الموقع أو التطبيق : المستخدم يختار القناة بنفسه. */
+  /* No autoplay on launch: the user chooses content themselves. */
   stopPlayback();
   state.userMuted = false;
   ensureAudio(true);
@@ -1317,10 +1816,18 @@ function init() {
   if ($('#stage-error')) $('#stage-error').hidden = true;
   showView('home');
   setTimeout(() => loadMatches('today'), 2200);
-  setInterval(rotateHero, 7000);
+  setTimeout(() => loadMatches('tomorrow'), 5000);
+  setInterval(rotateHero, 8000);
   setInterval(onTick, 30000);
-  setTimeout(() => $('#loading-screen')?.classList.add('done'), 850);
+  setTimeout(() => $('#loading-screen')?.classList.add('done'), 900);
   requestAnimationFrame(() => $('.side-item')?.focus({ preventScroll: true }));
+
+  if (window.MouadMovies) {
+    MouadMovies.load().then(() => {
+      buildHeroSlides();
+      if (['home', 'discover', 'movies', 'tv', 'anime', 'mylist', 'search'].includes(state.view)) renderCurrent();
+    }).catch(() => {});
+  }
 }
 
 document.addEventListener('DOMContentLoaded', init);
