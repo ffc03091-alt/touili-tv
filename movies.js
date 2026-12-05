@@ -273,6 +273,21 @@
       : `https://vivarium.st/m/x-${item.id}?w=1`;
   }
 
+  /* In-site player. vidfast.pro accepts the TMDB id directly and has no
+     X-Frame-Options / CSP, so films and series play inside the site and the
+     Android WebView instead of opening an external browser tab. The .pro
+     mirror redirects to the current working player domain automatically. */
+  function embedUrl(item, season = 1, episode = 1) {
+    if (!item || !item.id) return '';
+    const id = encodeURIComponent(item.id);
+    if (item.type === 'tv') {
+      const s = Math.max(1, parseInt(season, 10) || 1);
+      const e = Math.max(1, parseInt(episode, 10) || 1);
+      return `https://vidfast.pro/tv/${id}/${s}/${e}`;
+    }
+    return `https://vidfast.pro/movie/${id}`;
+  }
+
   window.MouadMovies = {
     load,
     list,
@@ -287,6 +302,7 @@
     image,
     fallbackImage,
     watchUrl,
+    embedUrl,
     normalize,
     get catalog() { return catalog; },
     get loaded() { return loaded; }

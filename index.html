@@ -293,10 +293,11 @@
             <h3 id="md-title">—</h3>
             <div class="md-score" id="md-score">—</div>
             <p class="md-meta" id="md-meta">—</p>
-            <p class="md-hint">Choose a verified beIN channel:</p>
+            <p class="md-hint" id="md-hint">Watch the match or choose a beIN channel:</p>
             <div class="md-channels" id="md-channels"></div>
             <div class="md-actions">
-              <button class="btn-primary" id="md-bein" data-md-bein data-nav type="button">Open beIN</button>
+              <button class="btn-primary" id="md-watch" data-md-watch data-nav type="button">Watch live</button>
+              <button class="btn-ghost" id="md-bein" data-md-bein data-nav type="button">beIN</button>
               <button class="btn-ghost" data-match-close data-nav type="button">Close</button>
             </div>
           </div>
@@ -529,13 +530,13 @@
           <p id="mv-overview">—</p>
           <div class="mv-actions">
             <button class="btn-primary" id="mv-play" data-mv-play data-nav type="button">
-              <svg class="ic"><use href="#i-play"></use></svg> Play on Vivarium
+              <svg class="ic"><use href="#i-play"></use></svg> Play
             </button>
             <button class="btn-ghost" id="mv-list" data-mv-list data-nav type="button">
               <svg class="ic"><use href="#i-plus"></use></svg> <span>My List</span>
             </button>
           </div>
-          <p class="mv-note">Playback opens the verified Vivarium source in a secure player window.</p>
+          <p class="mv-note">Plays inside Mouad TV. Series let you pick the season and episode from the player bar.</p>
         </div>
       </div>
       <div class="mv-similar-wrap">
@@ -558,6 +559,32 @@
       <div class="code-grid" id="intro-codes"></div>
       <button class="intro-skip" id="intro-skip" type="button" data-nav>Browse as guest</button>
       <p class="intro-note" id="intro-note"></p>
+    </div>
+  </div>
+
+  <!-- ===================== IN-SITE STREAM PLAYER ===================== -->
+  <div class="stream-overlay" id="stream-overlay" hidden>
+    <div class="stream-shell" role="dialog" aria-modal="true" aria-labelledby="stream-title">
+      <div class="stream-bar">
+        <div class="stream-info">
+          <span class="kicker" id="stream-kicker">NOW PLAYING</span>
+          <b id="stream-title">—</b>
+          <small id="stream-note">Press play in the player below.</small>
+        </div>
+        <div class="stream-ep" id="stream-ep" hidden>
+          <label>Season <input id="stream-season" type="number" min="1" step="1" value="1" inputmode="numeric" data-nav></label>
+          <label>Episode <input id="stream-episode" type="number" min="1" step="1" value="1" inputmode="numeric" data-nav></label>
+          <button class="stream-btn" id="stream-go" data-stream-go data-nav type="button">Go</button>
+        </div>
+        <div class="stream-actions">
+          <button class="stream-btn" id="stream-open" data-stream-open data-nav type="button" title="Open in browser">Open in browser</button>
+          <button class="stream-btn close" id="stream-close" data-stream-close data-nav type="button" title="Close player">✕</button>
+        </div>
+      </div>
+      <div class="stream-frame">
+        <div class="stream-loading" id="stream-loading"><i></i><span>Loading player…</span></div>
+        <iframe id="stream-iframe" title="Mouad TV player" allow="autoplay; fullscreen; encrypted-media; picture-in-picture" allowfullscreen referrerpolicy="origin" hidden></iframe>
+      </div>
     </div>
   </div>
 

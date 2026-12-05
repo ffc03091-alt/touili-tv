@@ -1088,6 +1088,17 @@ function renderMatchDetail(m) {
     if (m.tour) parts.push(m.tour);
     $('#md-meta').textContent = parts.filter(Boolean).join(' · ');
   }
+  const watch = $('#md-watch');
+  if (watch) {
+    watch.hidden = !m.link;
+    watch.textContent = m.status === 'live' ? 'Watch live' : (m.status === 'finished' ? 'Replay' : 'Watch stream');
+  }
+  const hint = $('#md-hint');
+  if (hint) {
+    hint.textContent = m.link
+      ? 'Watch the match or choose a verified beIN channel:'
+      : 'No stream linked yet — choose a verified beIN channel:';
+  }
   const chips = $('#md-channels');
   if (chips && !chips.children.length) beinChips(chips, 8, true);
 }
@@ -1190,20 +1201,208 @@ function renderSimilar(item) {
   if (!row || !window.MouadMovies) return;
   renderMediaRow(row, MouadMovies.similar(item, 12));
 }
+/* ---------- in-site stream overlay (films, series, matches) ---------- */
+const STREAM_REMOTE = 'https://touili-tv-909018.touili-tv-2026.workers.dev/match';
+let streamTimer = 0;
+
+function streamEndpoint(link) {
+  const local = /(^|\.)workers\.dev$/.test(location.hostname);
+  return `${local ? '/match' : STREAM_REMOTE}?u=${encodeURIComponent(link)}`;
+}
+
+function setStreamLoading(on, text) {
+  const box = $('#stream-loading');
+  if (!box) return;
+  box.hidden = !on;
+  const label = box.querySelector('span');
+  if (label && text) label.textContent = text;
+}
+
+function setStreamFrame(url, note) {
+  const overlay = $('#stream-overlay');
+  const frame = $('#stream-iframe');
+  if (!overlay || !frame) return;
+  overlay.dataset.url = url || '';
+  if (note && $('#stream-note')) $('#stream-note').textContent = note;
+  if (!url) return;
+  clearTimeout(streamTimer);
+  frame.hidden = true;
+  setStreamLoading(true, 'Loading player…');
+  frame.onload = () => {
+    if (overlay.hidden) return;
+    clearTimeout(streamTimer);
+    frame.hidden = false;
+    setStreamLoading(false);
+  };
+  frame.src = url;
+  /* Some players never fire load in a WebView; reveal the frame anyway. */
+  streamTimer = setTimeout(() => {
+    if (overlay.hidden) return;
+    frame.hidden = false;
+    setStreamLoading(false);
+  }, 4500);
+}
+
+function openStream(opts) {
+  const overlay = $('#stream-overlay');
+  const frame = $('#stream-iframe');
+  if (!overlay || !frame) return;
+  const wasOpen = !overlay.hidden;
+  if (!wasOpen) {
+    state.streamReturnFocus = document.activeElement && document.activeElement !== document.body
+      ? document.activeElement : null;
+  }
+  state.streamItem = opts.item || null;
+  overlay.hidden = false;
+  document.body.classList.add('stream-open');
+  if ($('#stream-kicker')) $('#stream-kicker').textContent = opts.kicker || 'NOW PLAYING';
+  if ($('#stream-title')) $('#stream-title').textContent = opts.title || 'Now playing';
+  if ($('#stream-note')) $('#stream-note').textContent = opts.note || 'Press play in the player below.';
+  const epBox = $('#stream-ep');
+  const isSeries = !!(opts.item && opts.item.type === 'tv');
+  if (epBox) {
+    epBox.hidden = !isSeries;
+    if (isSeries) {
+      const season = Math.max(1, parseInt(opts.season, 10) || 1);
+      const episode = Math.max(1, parseInt(opts.episode, 10) || 1);
+      if ($('#stream-season')) $('#stream-season').value = season;
+      if ($('#stream-episode')) $('#stream-episode').value = episode;
+    }
+  }
+  const openBtn = $('#stream-open');
+  if (openBtn) {
+    const ext = opts.external || opts.url || '';
+    if (ext) openBtn.dataset.streamOpen = ext;
+    else delete openBtn.dataset.streamOpen;
+    openBtn.hidden = !ext;
+  }
+  if ($('#stream-loading')?.querySelector('span') && opts.loadingText) {
+    $('#stream-loading').querySelector('span').textContent = opts.loadingText;
+  }
+  if (opts.url) {
+    setStreamFrame(opts.url, opts.note);
+  } else {
+    clearTimeout(streamTimer);
+    frame.hidden = true;
+    frame.onload = null;
+    frame.src = 'about:blank';
+    setStreamLoading(true, opts.loadingText || 'Connecting…');
+  }
+  requestAnimationFrame(() => $('#stream-close')?.focus({ preventScroll: true }));
+}
+
+function closeStream() {
+  const overlay = $('#stream-overlay');
+  const frame = $('#stream-iframe');
+  if (!overlay || overlay.hidden) return;
+  clearTimeout(streamTimer);
+  overlay.hidden = true;
+  document.body.classList.remove('stream-open');
+  if (frame) {
+    frame.onload = null;
+    frame.hidden = true;
+    frame.src = 'about:blank';
+  }
+  setStreamLoading(true, 'Loading player…');
+  state.streamItem = null;
+  const back = state.streamReturnFocus;
+  state.streamReturnFocus = null;
+  if (back && back.isConnected && !back.closest('[hidden]')) {
+    try { back.focus({ preventScroll: true }); } catch (e) { /* ignore */ }
+  }
+}
+
 function playMedia(item) {
   if (!item) return;
   addContinue(item);
-  const url = window.MouadMovies ? MouadMovies.watchUrl(item) : 'https://vivarium.st/';
-  if (window.MouadApp && typeof window.MouadApp.openExternal === 'function') {
-    try { window.MouadApp.openExternal(url); toast('Opening Vivarium player…'); return; } catch (e) { /* fall through */ }
+  const embed = window.MouadMovies && MouadMovies.embedUrl ? MouadMovies.embedUrl(item) : '';
+  if (embed) {
+    openStream({
+      url: embed,
+      item,
+      season: 1,
+      episode: 1,
+      title: item.title || 'Now playing',
+      kicker: item.type === 'tv' ? 'SERIES' : 'FILM',
+      note: item.type === 'tv'
+        ? 'Season 1 · Episode 1 — change it above, then press play.'
+        : 'Press play to start the film.',
+      external: embed
+    });
+    return;
   }
+  /* Fallback for a title without a TMDB id: keep the old external route. */
+  const url = window.MouadMovies ? MouadMovies.watchUrl(item) : 'https://vivarium.st/';
   const win = window.open(url, '_blank', 'noopener');
   if (!win) {
-    toast('Open Vivarium in your browser to play this title.');
+    toast('This title is missing its player id.');
     try { location.href = url; } catch (e) { /* ignored */ }
-  } else {
-    toast('Opened in a new window');
   }
+}
+
+function goStreamEpisode() {
+  const item = state.streamItem;
+  if (!item || item.type !== 'tv' || !window.MouadMovies) return;
+  const season = Math.max(1, parseInt($('#stream-season') && $('#stream-season').value, 10) || 1);
+  const episode = Math.max(1, parseInt($('#stream-episode') && $('#stream-episode').value, 10) || 1);
+  const embed = MouadMovies.embedUrl(item, season, episode);
+  if (!embed) return;
+  if ($('#stream-season')) $('#stream-season').value = season;
+  if ($('#stream-episode')) $('#stream-episode').value = episode;
+  const note = `Season ${season} · Episode ${episode} — press play.`;
+  const openBtn = $('#stream-open');
+  if (openBtn) openBtn.dataset.streamOpen = embed;
+  if ($('#stream-note')) $('#stream-note').textContent = note;
+  setStreamFrame(embed, note);
+}
+
+function playMatch(m) {
+  if (!m) return;
+  const title = `${teamName(m, 0)} × ${teamName(m, 1)}`;
+  const link = m.link || '';
+  if (!link) {
+    toast('No stream is linked to this match yet — choose a beIN channel.');
+    openBeinChannels();
+    return;
+  }
+  if (/fabor-tv\.vip\/matches\/watch-/.test(link)) {
+    openStream({
+      url: link,
+      title,
+      kicker: 'MATCH',
+      note: 'Fabor TV match page — start the stream below.',
+      external: link
+    });
+    return;
+  }
+  openStream({
+    title,
+    kicker: m.status === 'live' ? 'LIVE MATCH' : 'MATCH',
+    note: 'Connecting to the live stream…',
+    loadingText: 'Connecting to live stream…',
+    external: link
+  });
+  fetch(streamEndpoint(link), { cache: 'no-store' })
+    .then((res) => res.json())
+    .then((json) => {
+      if (!json || !json.play) throw new Error('No player');
+      const overlay = $('#stream-overlay');
+      if (!overlay || overlay.hidden) return;
+      setStreamFrame(json.play, json.kind === 'live'
+        ? 'Live match player — press play if needed.'
+        : 'Press play to start the stream.');
+    })
+    .catch(() => {
+      const overlay = $('#stream-overlay');
+      if (!overlay || overlay.hidden) return;
+      setStreamLoading(false, 'Stream unavailable');
+      if ($('#stream-loading')?.querySelector('span')) {
+        $('#stream-loading').querySelector('span').textContent = 'This stream is unavailable right now. Try a beIN channel.';
+        $('#stream-loading').hidden = false;
+      }
+      if ($('#stream-note')) $('#stream-note').textContent = 'Stream unavailable — use a beIN channel instead.';
+      toast('Live player unavailable — choose a beIN channel.');
+    });
 }
 
 /* ---------- settings ---------- */
@@ -1620,6 +1819,8 @@ function renderCurrent() {
 function onKeyDown(e) {
   const intro = $('#intro');
   const introOpen = !!intro && !intro.hidden;
+  const stream = $('#stream-overlay');
+  const streamOpen = !!stream && !stream.hidden;
   const modal = $('#movie-detail');
   const modalOpen = !!modal && !modal.hidden;
   const native = ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName);
@@ -1627,6 +1828,7 @@ function onKeyDown(e) {
 
   if (e.key === 'Escape') {
     e.preventDefault();
+    if (streamOpen) { closeStream(); return; }
     if (modalOpen) { closeMedia(); return; }
     const detail = $('#match-detail');
     if (detail && !detail.hidden) { closeMatchDetail(); showView('matches'); return; }
@@ -1634,6 +1836,11 @@ function onKeyDown(e) {
     if (state.view === 'player' && state.stageMode === 'full') { setStageMode('split'); return; }
     if (native) e.target.blur();
     showView('home');
+    return;
+  }
+  if (streamOpen && e.key === 'Enter' && e.target.closest && e.target.closest('.stream-ep')) {
+    e.preventDefault();
+    goStreamEpisode();
     return;
   }
   if ((introOpen || modalOpen) && arrows.includes(e.key)) {
@@ -1679,6 +1886,25 @@ function onKeyDown(e) {
   if (keys[k]) showView(keys[k]);
 }
 function onDocumentClick(e) {
+  if (e.target.closest('[data-stream-close]')) { closeStream(); return; }
+  if (e.target.closest('[data-stream-go]')) { goStreamEpisode(); return; }
+  const streamOpen = e.target.closest('[data-stream-open]');
+  if (streamOpen) {
+    const url = streamOpen.dataset.streamOpen;
+    if (!url) return;
+    if (window.MouadApp && typeof window.MouadApp.openBrowser === 'function') {
+      try { window.MouadApp.openBrowser(url); return; } catch (err) { /* fall through */ }
+    }
+    const win = window.open(url, '_blank', 'noopener');
+    if (!win) { toast('Could not open the browser.'); }
+    return;
+  }
+  if (e.target.closest('[data-md-watch]')) {
+    const data = matchesFor(state.matchesDay);
+    const selected = data && (data.matches || []).find((x) => x.id === state.matchSel);
+    if (selected) playMatch(selected);
+    return;
+  }
   if (e.target.id === 'match-detail') { closeMatchDetail(); return; }
   if (e.target.id === 'movie-detail') { closeMedia(); return; }
   if (e.target.closest('[data-mv-close]')) { closeMedia(); return; }
