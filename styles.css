@@ -1301,6 +1301,7 @@ body.stage-full .stage-hint { bottom: 80px; }
   display: flex;
   background: #000;
 }
+.stream-overlay[hidden] { display: none; }
 .stream-shell {
   display: flex;
   flex-direction: column;
@@ -1404,6 +1405,7 @@ body.stage-full .stage-hint { bottom: 80px; }
   display: block;
   background: #000;
 }
+.stream-frame iframe[hidden] { display: none; }
 .stream-loading {
   position: absolute;
   inset: 0;
