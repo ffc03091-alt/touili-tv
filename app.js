@@ -1223,13 +1223,14 @@ function streamEndpoint(link) {
 /* The Worker resolves an ad-free HLS master and proxies its playlists and
    segments, so the player runs in our own <video>+hls.js overlay without any
    third-party player or ad iframe. */
-function filmEndpoint(item, season, episode, refresh) {
+function filmEndpoint(item, season, episode, refresh, source) {
   const q = new URLSearchParams({ tmdb: String(item.id), type: item.type === 'tv' ? 'tv' : 'movie' });
   if (item.type === 'tv') {
     q.set('s', String(Math.max(1, parseInt(season, 10) || 1)));
     q.set('e', String(Math.max(1, parseInt(episode, 10) || 1)));
   }
   if (refresh) q.set('refresh', '1');
+  if (source) q.set('source', source);
   return `${remoteBase()}/film?${q.toString()}`;
 }
 
@@ -1570,7 +1571,7 @@ function setStreamFrame(url, note) {
 
 /* Native playback through hls.js, so films and matches never load a third
    party player page (and therefore never load its ad scripts). */
-function playStreamHls(url, note, subs) {
+function playStreamHls(url, note, subs, onFail) {
   const overlay = $('#stream-overlay');
   const video = streamVideo();
   if (!overlay || !video || !url) return;
@@ -1588,8 +1589,15 @@ function playStreamHls(url, note, subs) {
   video.crossOrigin = 'anonymous';
   setStreamLoading(true, 'Connecting to the stream…');
 
+  let finished = false;
   const fail = (msg) => {
     setStreamLoading(true, msg || 'Stream unavailable.');
+  };
+  const fatal = (info, msg) => {
+    if (finished) return;
+    finished = true;
+    fail(msg || 'Stream unavailable.');
+    if (onFail) { try { onFail(info || {}); } catch (e) { /* ignored */ } }
   };
   const ready = () => {
     setStreamLoading(false);
@@ -1627,7 +1635,8 @@ function playStreamHls(url, note, subs) {
         hls.recoverMediaError();
         return;
       }
-      fail('Stream unavailable — try another match or channel.');
+      const detail = String(d.details || '') + ' ' + String((d.error && d.error.message) || '');
+      fatal(d, /codec/i.test(detail) ? 'Switching to a compatible stream…' : 'Stream unavailable — trying another source…');
     });
     video.addEventListener('loadedmetadata', () => { setStreamLoading(false); installStreamSubs(subs); syncStreamCcButton(); }, { once: true });
     return;
@@ -1636,10 +1645,10 @@ function playStreamHls(url, note, subs) {
   if (video.canPlayType('application/vnd.apple.mpegurl')) {
     video.src = url;
     video.addEventListener('loadedmetadata', () => { ready(); installStreamSubs(subs); syncStreamCcButton(); }, { once: true });
-    video.addEventListener('error', () => fail('Could not play this stream.'), { once: true });
+    video.addEventListener('error', () => fatal(null, 'Could not play this stream.'), { once: true });
     return;
   }
-  fail('Player not supported in this browser.');
+  fatal(null, 'Player not supported in this browser.');
 }
 
 function openStream(opts) {
@@ -1709,12 +1718,26 @@ function closeStream() {
   }
 }
 
-function loadFilmStream(item, season, episode, retried) {
+function loadFilmStream(item, season, episode, attempt, source) {
   if (!item || !item.id) {
     toast('This title is missing its player id.');
     return;
   }
-  fetch(filmEndpoint(item, season, episode, retried), { cache: 'no-store' })
+  attempt = Math.max(0, parseInt(attempt, 10) || 0);
+  const retry = (codecFail) => {
+    const overlay = $('#stream-overlay');
+    if (!overlay || overlay.hidden || state.streamItem !== item) return;
+    if (attempt >= 2) {
+      setStreamLoading(true, 'Stream unavailable right now. Please try again.');
+      if ($('#stream-note')) $('#stream-note').textContent = 'This title could not be resolved. Try again in a moment.';
+      return;
+    }
+    const step = codecFail ? 2 : attempt + 1;
+    const nextSource = step === 2 ? 'w7dn' : source;
+    setStreamLoading(true, step === 2 ? 'Loading a compatible stream…' : 'Starting the stream…');
+    setTimeout(() => loadFilmStream(item, season, episode, step, nextSource), step === 2 ? 400 : 900);
+  };
+  fetch(filmEndpoint(item, season, episode, attempt > 0, source), { cache: 'no-store' })
     .then((res) => res.json())
     .then((json) => {
       const overlay = $('#stream-overlay');
@@ -1724,21 +1747,12 @@ function loadFilmStream(item, season, episode, retried) {
       const note = item.type === 'tv'
         ? `Season ${season} · Episode ${episode} — streaming ad-free${hasSubs ? ' · subtitles available' : ''}.`
         : `Streaming ad-free${hasSubs ? ' · subtitles available' : ''}.`;
-      playStreamHls(json.hls, note, json.subs);
+      playStreamHls(json.hls, note, json.subs, (info) => {
+        const detail = String((info && (info.details || (info.error && info.error.message))) || '');
+        retry(/codec/i.test(detail));
+      });
     })
-    .catch(() => {
-      const overlay = $('#stream-overlay');
-      if (!overlay || overlay.hidden || state.streamItem !== item) return;
-      if (!retried) {
-        /* One quiet retry: the provider rate-limits rapid lookups. Never fall
-           back to a third-party player page, which is where ads come from. */
-        setStreamLoading(true, 'Starting the stream…');
-        setTimeout(() => loadFilmStream(item, season, episode, true), 900);
-        return;
-      }
-      setStreamLoading(true, 'Stream unavailable right now. Please try again.');
-      if ($('#stream-note')) $('#stream-note').textContent = 'This title could not be resolved. Try again in a moment.';
-    });
+    .catch(() => retry(false));
 }
 
 function playMedia(item) {
