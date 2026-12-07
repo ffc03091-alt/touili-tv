@@ -1623,6 +1623,13 @@ function playStreamHls(url, note, subs, onFail) {
     }
     hls.on(Hls.Events.ERROR, (_e, d) => {
       if (!d.fatal) return;
+      const detail = String(d.details || '') + ' ' + String((d.error && d.error.message) || '');
+      /* A codec mismatch can never be recovered in-place: the whole level is
+         unplayable. Hand it to the caller so it can pick another source. */
+      if (/codec|incompatible|hev1|hvc1/i.test(detail)) {
+        fatal(d, 'Switching to a compatible stream…');
+        return;
+      }
       if (d.type === Hls.ErrorTypes.NETWORK_ERROR && retries < 3) {
         retries += 1;
         setStreamLoading(true, 'Reconnecting…');
@@ -1635,8 +1642,7 @@ function playStreamHls(url, note, subs, onFail) {
         hls.recoverMediaError();
         return;
       }
-      const detail = String(d.details || '') + ' ' + String((d.error && d.error.message) || '');
-      fatal(d, /codec/i.test(detail) ? 'Switching to a compatible stream…' : 'Stream unavailable — trying another source…');
+      fatal(d, 'Stream unavailable — trying another source…');
     });
     video.addEventListener('loadedmetadata', () => { setStreamLoading(false); installStreamSubs(subs); syncStreamCcButton(); }, { once: true });
     return;
@@ -1718,38 +1724,53 @@ function closeStream() {
   }
 }
 
-function loadFilmStream(item, season, episode, attempt, source) {
+const FILM_SOURCE_ORDER = ['w7dn', 'h5kq', 'x9pv'];
+
+function nextFilmSource(tried) {
+  for (let i = 0; i < FILM_SOURCE_ORDER.length; i++) {
+    if (tried.indexOf(FILM_SOURCE_ORDER[i]) < 0) return FILM_SOURCE_ORDER[i];
+  }
+  return null;
+}
+
+function loadFilmStream(item, season, episode, attempt, source, tried) {
   if (!item || !item.id) {
     toast('This title is missing its player id.');
     return;
   }
   attempt = Math.max(0, parseInt(attempt, 10) || 0);
+  tried = Array.isArray(tried) ? tried.slice() : [];
+  if (source && tried.indexOf(source) < 0) tried.push(source);
+
+  const unavailable = () => {
+    setStreamLoading(true, 'Stream unavailable right now. Please try again.');
+    if ($('#stream-note')) $('#stream-note').textContent = 'This title could not be resolved. Try again in a moment.';
+  };
   const retry = (codecFail) => {
     const overlay = $('#stream-overlay');
     if (!overlay || overlay.hidden || state.streamItem !== item) return;
-    if (attempt >= 2) {
-      setStreamLoading(true, 'Stream unavailable right now. Please try again.');
-      if ($('#stream-note')) $('#stream-note').textContent = 'This title could not be resolved. Try again in a moment.';
-      return;
-    }
-    const step = codecFail ? 2 : attempt + 1;
-    const nextSource = step === 2 ? 'w7dn' : source;
-    setStreamLoading(true, step === 2 ? 'Loading a compatible stream…' : 'Starting the stream…');
-    setTimeout(() => loadFilmStream(item, season, episode, step, nextSource), step === 2 ? 400 : 900);
+    const next = nextFilmSource(tried);
+    if (!next || attempt >= FILM_SOURCE_ORDER.length) { unavailable(); return; }
+    tried.push(next);
+    setStreamLoading(true, codecFail ? 'Loading a compatible stream…' : 'Trying another source…');
+    setTimeout(() => loadFilmStream(item, season, episode, attempt + 1, next, tried), codecFail ? 250 : 700);
   };
+
   fetch(filmEndpoint(item, season, episode, attempt > 0, source), { cache: 'no-store' })
     .then((res) => res.json())
     .then((json) => {
       const overlay = $('#stream-overlay');
       if (!overlay || overlay.hidden || state.streamItem !== item) return;
       if (!json || !json.ok || !json.hls) throw new Error('No stream');
+      const used = String(json.source || source || '').trim();
+      if (used && tried.indexOf(used) < 0) tried.push(used);
       const hasSubs = Array.isArray(json.subs) && json.subs.length > 0;
       const note = item.type === 'tv'
         ? `Season ${season} · Episode ${episode} — streaming ad-free${hasSubs ? ' · subtitles available' : ''}.`
         : `Streaming ad-free${hasSubs ? ' · subtitles available' : ''}.`;
       playStreamHls(json.hls, note, json.subs, (info) => {
         const detail = String((info && (info.details || (info.error && info.error.message))) || '');
-        retry(/codec/i.test(detail));
+        retry(/codec|incompatible|hev1|hvc1/i.test(detail));
       });
     })
     .catch(() => retry(false));
