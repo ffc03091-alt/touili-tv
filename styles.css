@@ -1416,6 +1416,32 @@ body.stage-full .stage-hint { bottom: 80px; }
   object-fit: contain;
 }
 .stream-frame video[hidden] { display: none; }
+/* Custom subtitle overlay: Android WebView does not draw native <track> cues. */
+.stream-subs {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 64px;
+  z-index: 4;
+  display: flex;
+  justify-content: center;
+  padding: 0 5%;
+  pointer-events: none;
+  text-align: center;
+}
+.stream-subs[hidden] { display: none; }
+.stream-subs span {
+  background: rgba(0, 0, 0, .62);
+  padding: .14em .55em;
+  border-radius: 6px;
+  white-space: pre-line;
+  font-size: clamp(15px, 2.1vw, 24px);
+  line-height: 1.38;
+  font-weight: 600;
+  color: #fff;
+  text-shadow: 0 1px 2px #000;
+  max-width: 94%;
+}
 .stream-loading {
   position: absolute;
   inset: 0;

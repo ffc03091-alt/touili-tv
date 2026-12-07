@@ -1207,6 +1207,10 @@ function renderSimilar(item) {
 /* ---------- in-site stream overlay (films, series, matches) ---------- */
 const REMOTE_ORIGIN = 'https://touili-tv-909018.touili-tv-2026.workers.dev';
 let streamTimer = 0;
+let streamSubTracks = [];
+let streamSubActive = -1;
+let streamSubCues = null;
+let streamSubRequest = 0;
 
 function remoteBase() {
   return /(^|\.)workers\.dev$/.test(location.hostname) ? location.origin : REMOTE_ORIGIN;
@@ -1250,9 +1254,24 @@ function streamVideo() {
   return $('#stream-video');
 }
 
+function streamSubsBox() {
+  return $('#stream-subs');
+}
+
+function hideStreamSubs() {
+  const box = streamSubsBox();
+  if (!box) return;
+  box.hidden = true;
+  box.textContent = '';
+}
+
 function clearStreamSubs() {
+  streamSubTracks = [];
+  streamSubActive = -1;
+  streamSubCues = null;
+  streamSubRequest += 1;
+  hideStreamSubs();
   const video = streamVideo();
-  const btn = $('#stream-cc');
   if (video) {
     try {
       const tracks = video.textTracks || [];
@@ -1260,6 +1279,7 @@ function clearStreamSubs() {
     } catch (e) { /* ignored */ }
     for (const el of Array.from(video.querySelectorAll('track[data-stream-sub]'))) el.remove();
   }
+  const btn = $('#stream-cc');
   if (btn) {
     btn.hidden = true;
     btn.classList.remove('on');
@@ -1269,105 +1289,237 @@ function clearStreamSubs() {
   }
 }
 
-/* External subtitle tracks returned by the Worker (the HLS source itself has
-   no subtitle renditions). They are plain <track> elements, so the same CC
-   button works with both hls.js and native HLS. */
-function installStreamSubs(subs) {
+function vttTime(text) {
+  const m = String(text || '').trim().match(/^(?:(\d+):)?(\d{1,2}):(\d{1,2})(?:[.,](\d{1,3}))?$/);
+  if (!m) return NaN;
+  const h = m[1] ? parseInt(m[1], 10) : 0;
+  const min = parseInt(m[2], 10);
+  const sec = parseInt(m[3], 10);
+  const ms = m[4] ? parseInt((m[4] + '00').slice(0, 3), 10) : 0;
+  return h * 3600 + min * 60 + sec + ms / 1000;
+}
+
+/* Android WebView does not reliably render native <track> captions, so the
+   overlay draws the cues itself. The same renderer also keeps subtitles
+   visible in normal mobile browsers. */
+function parseVtt(text) {
+  const cues = [];
+  const src = String(text || '').replace(/\r\n?/g, '\n').replace(/^\uFEFF/, '');
+  const blocks = src.split(/\n{2,}/);
+  for (const block of blocks) {
+    const lines = block.split('\n').filter((l) => l.trim() !== '');
+    if (!lines.length) continue;
+    const at = lines.findIndex((l) => l.includes('-->'));
+    if (at < 0) continue;
+    const timing = lines[at].split('-->');
+    const start = vttTime(timing[0]);
+    const end = vttTime(String(timing[1] || '').trim().split(/\s+/)[0]);
+    if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) continue;
+    const body = lines.slice(at + 1)
+      .join('\n')
+      .replace(/<[^>]+>/g, '')
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>')
+      .replace(/&amp;/g, '&')
+      .replace(/&nbsp;/g, ' ')
+      .replace(/\{\\[^}]*\}/g, '')
+      .trim();
+    if (body) cues.push({ start, end, text: body });
+  }
+  cues.sort((a, b) => a.start - b.start);
+  return cues;
+}
+
+function renderStreamSubs() {
+  const box = streamSubsBox();
   const video = streamVideo();
-  const btn = $('#stream-cc');
-  if (!video) return;
+  if (!box || !video) return;
+  if (streamSubActive < 0 || !streamSubCues || !streamSubCues.length || video.hidden) {
+    hideStreamSubs();
+    return;
+  }
+  const t = video.currentTime;
+  let cue = null;
+  for (let i = 0; i < streamSubCues.length; i++) {
+    const c = streamSubCues[i];
+    if (t >= c.start && t <= c.end) { cue = c; break; }
+    if (c.start > t) break;
+  }
+  if (!cue) { hideStreamSubs(); return; }
+  let span = box.firstElementChild;
+  if (!span || span.tagName !== 'SPAN') {
+    box.textContent = '';
+    span = document.createElement('span');
+    box.appendChild(span);
+  }
+  span.textContent = cue.text;
+  box.hidden = false;
+}
+
+function attachStreamSubsRenderer() {
+  const video = streamVideo();
+  if (!video || video.__subsBound) return;
+  video.__subsBound = true;
+  video.addEventListener('timeupdate', renderStreamSubs);
+  video.addEventListener('seeked', renderStreamSubs);
+  video.addEventListener('play', renderStreamSubs);
+  video.addEventListener('pause', renderStreamSubs);
+}
+
+function loadStreamSubCues(index) {
+  const track = streamSubTracks[index];
+  if (!track) return Promise.resolve(null);
+  if (track.cues) return Promise.resolve(track.cues);
+  if (track.pending) return track.pending;
+  track.pending = fetch(track.url, { cache: 'no-store', mode: 'cors' })
+    .then((res) => { if (!res.ok) throw new Error('sub ' + res.status); return res.text(); })
+    .then((text) => {
+      const cues = parseVtt(text);
+      if (!cues.length) throw new Error('empty subtitle');
+      track.cues = cues;
+      track.pending = null;
+      return cues;
+    })
+    .catch((err) => {
+      track.pending = null;
+      if (!track.failed) toast('Subtitle could not load — try another language.');
+      track.failed = true;
+      throw err;
+    });
+  return track.pending;
+}
+
+function applyStreamSubtitle() {
+  const track = streamSubTracks[streamSubActive];
+  if (!track) { streamSubCues = null; hideStreamSubs(); syncStreamCcButton(); return; }
+  syncStreamCcButton();
+  loadStreamSubCues(streamSubActive).then((cues) => {
+    if (streamSubActive < 0 || streamSubTracks[streamSubActive] !== track) return;
+    streamSubCues = cues;
+    renderStreamSubs();
+    syncStreamCcButton();
+  }).catch(() => {
+    if (streamSubTracks[streamSubActive] === track) {
+      streamSubActive = -1;
+      streamSubCues = null;
+      hideStreamSubs();
+      syncStreamCcButton();
+    }
+  });
+}
+
+/* External subtitle tracks returned by the Worker (the HLS source itself has
+   no subtitle renditions). They are fetched once and drawn by the overlay. */
+function installStreamSubs(subs) {
+  attachStreamSubsRenderer();
+  const list = Array.isArray(subs) ? subs.filter((s) => s && s.url) : [];
+  if (list.length && streamSubTracks.length === list.length
+      && streamSubTracks.every((t, i) => t.url === list[i].url)) {
+    syncStreamCcButton();
+    renderStreamSubs();
+    return;
+  }
+  clearStreamSubs();
   if (state.streamHls && state.streamHls.subtitleTracks && state.streamHls.subtitleTracks.length) {
     /* The stream carries its own subtitle renditions: keep those. */
     syncStreamCcButton();
     return;
   }
-  for (const el of Array.from(video.querySelectorAll('track[data-stream-sub]'))) el.remove();
-  if (!Array.isArray(subs) || !subs.length) {
-    syncStreamCcButton();
-    return;
-  }
-  subs.forEach((sub, i) => {
-    if (!sub || !sub.url) return;
-    const el = document.createElement('track');
-    el.kind = 'subtitles';
-    el.label = sub.label || ('Subtitle ' + (i + 1));
-    el.srclang = sub.lang || 'und';
-    el.src = sub.url;
-    el.dataset.streamSub = '1';
-    el.addEventListener('load', () => syncStreamCcButton());
-    el.addEventListener('error', () => syncStreamCcButton());
-    video.appendChild(el);
-  });
+  if (!list.length) { syncStreamCcButton(); return; }
+  streamSubTracks = list.map((sub, i) => ({
+    label: sub.label || ('Subtitle ' + (i + 1)),
+    lang: sub.lang || '',
+    url: sub.url,
+    cues: null,
+    pending: null,
+    failed: false
+  }));
+  const btn = $('#stream-cc');
   if (btn) btn.hidden = false;
-  setTimeout(syncStreamCcButton, 150);
-  setTimeout(syncStreamCcButton, 800);
+  const ar = streamSubTracks.findIndex((t) => /^(ar|ara|arabic)/i.test(t.lang)
+    || /(arabic|arabe|عربي|العربية)/i.test(t.label));
+  if (ar >= 0) {
+    streamSubActive = ar;
+    applyStreamSubtitle();
+  } else {
+    syncStreamCcButton();
+  }
+}
+
+function streamSubCount() {
+  const hls = state.streamHls;
+  if (hls && hls.subtitleTracks && hls.subtitleTracks.length) return hls.subtitleTracks.length;
+  return streamSubTracks.length;
 }
 
 function syncStreamCcButton() {
   const btn = $('#stream-cc');
   const hls = state.streamHls;
-  const video = streamVideo();
   if (!btn) return;
-  let tracks = [];
-  if (hls && hls.subtitleTracks && hls.subtitleTracks.length) {
-    tracks = hls.subtitleTracks.map((t, i) => ({ i, name: t.name || t.lang || ('Sub ' + (i + 1)), lang: t.lang || '' }));
-  } else if (video && video.textTracks && video.textTracks.length) {
-    for (let i = 0; i < video.textTracks.length; i++) {
-      const t = video.textTracks[i];
-      if (t.kind === 'subtitles' || t.kind === 'captions') tracks.push({ i, name: t.label || t.language || ('Sub ' + (i + 1)), lang: t.language || '' });
+  const native = !!(hls && hls.subtitleTracks && hls.subtitleTracks.length);
+  const count = native ? hls.subtitleTracks.length : streamSubTracks.length;
+  if (!count) {
+    btn.hidden = true;
+    btn.classList.remove('on');
+    delete btn.dataset.track;
+    btn.textContent = 'CC';
+    btn.title = 'Subtitles';
+    return;
+  }
+  btn.hidden = false;
+  const active = native ? (hls.subtitleTrack == null ? -1 : hls.subtitleTrack) : streamSubActive;
+  const on = active >= 0;
+  let name = '';
+  if (on) {
+    if (native) {
+      const t = hls.subtitleTracks[active];
+      name = (t && (t.name || t.lang)) || '';
+    } else if (streamSubTracks[active]) {
+      name = streamSubTracks[active].label || '';
     }
   }
-  if (!tracks.length) { btn.hidden = true; btn.classList.remove('on'); return; }
-  btn.hidden = false;
-  const active = parseInt(btn.dataset.track, 10);
-  const on = Number.isFinite(active) && active >= 0;
   btn.classList.toggle('on', on);
   btn.textContent = on ? 'CC On' : 'CC';
-  btn.title = on ? ('Subtitles: ' + (tracks.find(t => t.i === active)?.name || 'On')) : 'Subtitles';
+  btn.title = on ? ('Subtitles: ' + (name || 'On') + ' (tap to change)') : 'Subtitles';
+  if (on) btn.dataset.track = String(active);
+  else delete btn.dataset.track;
 }
 
 function setStreamSubtitle(index) {
   const hls = state.streamHls;
-  const video = streamVideo();
-  const btn = $('#stream-cc');
-  if (hls && hls.subtitleTracks && hls.subtitleTracks.length) {
+  const native = !!(hls && hls.subtitleTracks && hls.subtitleTracks.length);
+  if (native) {
     hls.subtitleTrack = index;
     hls.subtitleDisplay = index >= 0;
-  } else if (video && video.textTracks) {
-    for (let i = 0; i < video.textTracks.length; i++) {
-      const t = video.textTracks[i];
-      if (t.kind === 'subtitles' || t.kind === 'captions') t.mode = (i === index ? 'showing' : 'disabled');
+  } else {
+    streamSubActive = index;
+    if (index < 0) {
+      streamSubCues = null;
+      hideStreamSubs();
+    } else {
+      applyStreamSubtitle();
     }
-  }
-  if (btn) {
-    if (index >= 0) btn.dataset.track = String(index);
-    else delete btn.dataset.track;
   }
   syncStreamCcButton();
 }
 
 function cycleStreamSubtitle() {
-  const hls = state.streamHls;
-  const video = streamVideo();
-  const btn = $('#stream-cc');
-  let count = 0;
-  if (hls && hls.subtitleTracks) count = hls.subtitleTracks.length;
-  else if (video && video.textTracks) {
-    for (let i = 0; i < video.textTracks.length; i++) {
-      const t = video.textTracks[i];
-      if (t.kind === 'subtitles' || t.kind === 'captions') count++;
-    }
-  }
+  const count = streamSubCount();
   if (!count) { toast('No subtitles available for this stream.'); return; }
-  const cur = parseInt(btn && btn.dataset.track, 10);
-  const next = (!Number.isFinite(cur) || cur < 0) ? 0 : (cur + 1 >= count ? -1 : cur + 1);
+  const hls = state.streamHls;
+  const native = !!(hls && hls.subtitleTracks && hls.subtitleTracks.length);
+  const cur = native ? (hls.subtitleTrack == null ? -1 : hls.subtitleTrack) : streamSubActive;
+  const next = cur < 0 ? 0 : (cur + 1 >= count ? -1 : cur + 1);
   setStreamSubtitle(next);
-  if (next < 0) toast('Subtitles off');
-  else {
-    let name = 'Subtitle ' + (next + 1);
-    if (hls && hls.subtitleTracks && hls.subtitleTracks[next]) name = hls.subtitleTracks[next].name || hls.subtitleTracks[next].lang || name;
-    toast('Subtitles: ' + name);
+  if (next < 0) { toast('Subtitles off'); return; }
+  let name = 'Subtitle ' + (next + 1);
+  if (native) {
+    const t = hls.subtitleTracks[next];
+    if (t) name = t.name || t.lang || name;
+  } else if (streamSubTracks[next]) {
+    name = streamSubTracks[next].label || name;
   }
+  toast('Subtitles: ' + name);
 }
 
 function setupStreamSubs(item, season, episode) {
@@ -1557,12 +1709,12 @@ function closeStream() {
   }
 }
 
-function loadFilmStream(item, season, episode) {
+function loadFilmStream(item, season, episode, retried) {
   if (!item || !item.id) {
     toast('This title is missing its player id.');
     return;
   }
-  fetch(filmEndpoint(item, season, episode), { cache: 'no-store' })
+  fetch(filmEndpoint(item, season, episode, retried), { cache: 'no-store' })
     .then((res) => res.json())
     .then((json) => {
       const overlay = $('#stream-overlay');
@@ -1576,10 +1728,16 @@ function loadFilmStream(item, season, episode) {
     })
     .catch(() => {
       const overlay = $('#stream-overlay');
-      if (!overlay || overlay.hidden) return;
-      /* Fallback: the same vixsrc player with its ad tags stripped. */
-      setStreamFrame(filmEmbedEndpoint(item, season, episode),
-        'Player ready — press play if needed. If it stays blank, try the title again.');
+      if (!overlay || overlay.hidden || state.streamItem !== item) return;
+      if (!retried) {
+        /* One quiet retry: the provider rate-limits rapid lookups. Never fall
+           back to a third-party player page, which is where ads come from. */
+        setStreamLoading(true, 'Starting the stream…');
+        setTimeout(() => loadFilmStream(item, season, episode, true), 900);
+        return;
+      }
+      setStreamLoading(true, 'Stream unavailable right now. Please try again.');
+      if ($('#stream-note')) $('#stream-note').textContent = 'This title could not be resolved. Try again in a moment.';
     });
 }
 
