@@ -1211,6 +1211,7 @@ let streamSubTracks = [];
 let streamSubActive = -1;
 let streamSubCues = null;
 let streamSubRequest = 0;
+let streamNativeTrack = null;
 
 function remoteBase() {
   return /(^|\.)workers\.dev$/.test(location.hostname) ? location.origin : REMOTE_ORIGIN;
@@ -1272,6 +1273,15 @@ function clearStreamSubs() {
   streamSubCues = null;
   streamSubRequest += 1;
   hideStreamSubs();
+  if (streamNativeTrack) {
+    try {
+      while (streamNativeTrack.cues && streamNativeTrack.cues.length) {
+        streamNativeTrack.removeCue(streamNativeTrack.cues[0]);
+      }
+      streamNativeTrack.mode = 'disabled';
+    } catch (e) { /* ignored */ }
+    streamNativeTrack = null;
+  }
   const video = streamVideo();
   if (video) {
     try {
@@ -1365,6 +1375,95 @@ function attachStreamSubsRenderer() {
   video.addEventListener('seeked', renderStreamSubs);
   video.addEventListener('play', renderStreamSubs);
   video.addEventListener('pause', renderStreamSubs);
+  installStreamFullscreenSubs();
+}
+
+/* When the browser's own fullscreen button puts the <video> alone in the top
+   layer, the DOM overlay above it is not painted. Mirror the cues into a real
+   TextTrack and switch it on only while the video itself is fullscreen, so
+   native captions take over there while the overlay keeps handling windowed
+   playback (which is what Android WebView needs). */
+function streamNativeSubTrack() {
+  const video = streamVideo();
+  if (!video || typeof video.addTextTrack !== 'function') return null;
+  if (streamNativeTrack && streamNativeTrack.__video === video) return streamNativeTrack;
+  try {
+    const track = video.addTextTrack('subtitles', 'Mouad TV', 'ar');
+    try { track.__video = video; } catch (e) { /* ignored */ }
+    track.mode = 'disabled';
+    streamNativeTrack = track;
+  } catch (e) { streamNativeTrack = null; }
+  return streamNativeTrack;
+}
+
+function videoIsFullscreen() {
+  const video = streamVideo();
+  if (!video) return false;
+  if (video.webkitDisplayingFullscreen) return true;
+  const fs = document.fullscreenElement || document.webkitFullscreenElement;
+  return !!fs && fs === video;
+}
+
+function mirrorStreamSubCues() {
+  const track = streamNativeSubTrack();
+  if (!track) return;
+  try {
+    while (track.cues && track.cues.length) track.removeCue(track.cues[0]);
+  } catch (e) { /* ignored */ }
+  const active = streamSubActive >= 0 && Array.isArray(streamSubCues) && streamSubCues.length > 0;
+  if (!active || typeof window.VTTCue !== 'function') {
+    track.mode = 'disabled';
+    return;
+  }
+  const limit = Math.min(streamSubCues.length, 4000);
+  for (let i = 0; i < limit; i++) {
+    const c = streamSubCues[i];
+    try { track.addCue(new VTTCue(c.start, c.end, c.text)); } catch (e) { break; }
+  }
+  track.mode = videoIsFullscreen() ? 'showing' : 'disabled';
+}
+
+function installStreamFullscreenSubs() {
+  if (window.__streamFsBound) return;
+  window.__streamFsBound = true;
+  const sync = () => {
+    const track = streamNativeTrack || streamNativeSubTrack();
+    const active = streamSubActive >= 0 && Array.isArray(streamSubCues) && streamSubCues.length > 0;
+    if (track) track.mode = (active && videoIsFullscreen()) ? 'showing' : 'disabled';
+    renderStreamSubs();
+  };
+  document.addEventListener('fullscreenchange', sync);
+  document.addEventListener('webkitfullscreenchange', sync);
+  const video = streamVideo();
+  if (video) {
+    video.addEventListener('webkitbeginfullscreen', sync);
+    video.addEventListener('webkitendfullscreen', sync);
+  }
+}
+
+/* Fullscreen the whole player shell (bar + video + subtitle overlay) instead of
+   the bare video, so the custom overlay stays inside the fullscreen element and
+   keeps painting in every browser and in the Android WebView. */
+function toggleStreamFullscreen() {
+  const shell = document.querySelector('.stream-shell');
+  const fs = document.fullscreenElement || document.webkitFullscreenElement;
+  if (fs) {
+    const exit = document.exitFullscreen || document.webkitExitFullscreen;
+    if (exit) {
+      try {
+        const p = exit.call(document);
+        if (p && p.catch) p.catch(() => {});
+      } catch (e) { /* ignored */ }
+    }
+    return;
+  }
+  if (!shell) return;
+  const req = shell.requestFullscreen || shell.webkitRequestFullscreen;
+  if (!req) { toast('Full screen is not available here.'); return; }
+  try {
+    const p = req.call(shell);
+    if (p && p.catch) p.catch(() => { toast('Press the video fullscreen button.'); });
+  } catch (e) { toast('Press the video fullscreen button.'); }
 }
 
 function loadStreamSubCues(index) {
@@ -1392,11 +1491,12 @@ function loadStreamSubCues(index) {
 
 function applyStreamSubtitle() {
   const track = streamSubTracks[streamSubActive];
-  if (!track) { streamSubCues = null; hideStreamSubs(); syncStreamCcButton(); return; }
+  if (!track) { streamSubCues = null; hideStreamSubs(); mirrorStreamSubCues(); syncStreamCcButton(); return; }
   syncStreamCcButton();
   loadStreamSubCues(streamSubActive).then((cues) => {
     if (streamSubActive < 0 || streamSubTracks[streamSubActive] !== track) return;
     streamSubCues = cues;
+    mirrorStreamSubCues();
     renderStreamSubs();
     syncStreamCcButton();
   }).catch(() => {
@@ -1404,6 +1504,7 @@ function applyStreamSubtitle() {
       streamSubActive = -1;
       streamSubCues = null;
       hideStreamSubs();
+      mirrorStreamSubCues();
       syncStreamCcButton();
     }
   });
@@ -1497,6 +1598,7 @@ function setStreamSubtitle(index) {
     if (index < 0) {
       streamSubCues = null;
       hideStreamSubs();
+      mirrorStreamSubCues();
     } else {
       applyStreamSubtitle();
     }
@@ -1708,6 +1810,10 @@ function closeStream() {
   if (!overlay || overlay.hidden) return;
   clearTimeout(streamTimer);
   stopStreamHls();
+  if (document.fullscreenElement || document.webkitFullscreenElement) {
+    const exit = document.exitFullscreen || document.webkitExitFullscreen;
+    if (exit) { try { exit.call(document); } catch (e) { /* ignored */ } }
+  }
   overlay.hidden = true;
   document.body.classList.remove('stream-open');
   if (frame) {
@@ -2331,6 +2437,7 @@ function onKeyDown(e) {
 }
 function onDocumentClick(e) {
   if (e.target.closest('[data-stream-cc]')) { cycleStreamSubtitle(); return; }
+  if (e.target.closest('[data-stream-full]')) { toggleStreamFullscreen(); return; }
   if (e.target.closest('[data-stream-close]')) { closeStream(); return; }
   if (e.target.closest('[data-stream-go]')) { goStreamEpisode(); return; }
   if (e.target.closest('[data-md-watch]')) {

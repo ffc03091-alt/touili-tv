@@ -1309,6 +1309,8 @@ body.stage-full .stage-hint { bottom: 80px; }
   height: 100%;
   min-height: 0;
 }
+.stream-shell:fullscreen { background: #000; }
+.stream-shell:-webkit-full-screen { background: #000; }
 .stream-bar {
   display: flex;
   align-items: center;
@@ -1441,6 +1443,16 @@ body.stage-full .stage-hint { bottom: 80px; }
   color: #fff;
   text-shadow: 0 1px 2px #000;
   max-width: 94%;
+}
+/* Native fullscreen video only paints its own caption layer, so the mirrored
+   TextTrack is styled here to stay readable on top of the picture. */
+#stream-video::cue {
+  background: rgba(0, 0, 0, .62);
+  color: #fff;
+  font-family: inherit;
+  font-size: clamp(16px, 2.4vw, 30px);
+  line-height: 1.35;
+  text-shadow: 0 1px 2px #000;
 }
 .stream-loading {
   position: absolute;
