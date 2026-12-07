@@ -40,7 +40,10 @@ const state = {
   mediaIndex: {},
   mediaResults: [],
   searchTimer: null,
-  mediaSel: null
+  mediaSel: null,
+  streamHls: null,
+  streamItem: null,
+  streamReturnFocus: null
 };
 
 const VIEW_TITLES = {
@@ -1202,12 +1205,37 @@ function renderSimilar(item) {
   renderMediaRow(row, MouadMovies.similar(item, 12));
 }
 /* ---------- in-site stream overlay (films, series, matches) ---------- */
-const STREAM_REMOTE = 'https://touili-tv-909018.touili-tv-2026.workers.dev/match';
+const REMOTE_ORIGIN = 'https://touili-tv-909018.touili-tv-2026.workers.dev';
 let streamTimer = 0;
 
+function remoteBase() {
+  return /(^|\.)workers\.dev$/.test(location.hostname) ? location.origin : REMOTE_ORIGIN;
+}
+
 function streamEndpoint(link) {
-  const local = /(^|\.)workers\.dev$/.test(location.hostname);
-  return `${local ? '/match' : STREAM_REMOTE}?u=${encodeURIComponent(link)}`;
+  return `${remoteBase()}/match?u=${encodeURIComponent(link)}`;
+}
+
+/* The Worker resolves an ad-free HLS master and proxies its playlists and
+   segments, so the player runs in our own <video>+hls.js overlay without any
+   third-party player or ad iframe. */
+function filmEndpoint(item, season, episode, refresh) {
+  const q = new URLSearchParams({ tmdb: String(item.id), type: item.type === 'tv' ? 'tv' : 'movie' });
+  if (item.type === 'tv') {
+    q.set('s', String(Math.max(1, parseInt(season, 10) || 1)));
+    q.set('e', String(Math.max(1, parseInt(episode, 10) || 1)));
+  }
+  if (refresh) q.set('refresh', '1');
+  return `${remoteBase()}/film?${q.toString()}`;
+}
+
+function filmEmbedEndpoint(item, season, episode) {
+  const q = new URLSearchParams({ tmdb: String(item.id), type: item.type === 'tv' ? 'tv' : 'movie' });
+  if (item.type === 'tv') {
+    q.set('s', String(Math.max(1, parseInt(season, 10) || 1)));
+    q.set('e', String(Math.max(1, parseInt(episode, 10) || 1)));
+  }
+  return `${remoteBase()}/vix/embed?${q.toString()}`;
 }
 
 function setStreamLoading(on, text) {
@@ -1218,6 +1246,150 @@ function setStreamLoading(on, text) {
   if (label && text) label.textContent = text;
 }
 
+function streamVideo() {
+  return $('#stream-video');
+}
+
+function clearStreamSubs() {
+  const video = streamVideo();
+  const btn = $('#stream-cc');
+  if (video) {
+    try {
+      const tracks = video.textTracks || [];
+      for (let i = 0; i < tracks.length; i++) tracks[i].mode = 'disabled';
+    } catch (e) { /* ignored */ }
+    for (const el of Array.from(video.querySelectorAll('track[data-stream-sub]'))) el.remove();
+  }
+  if (btn) {
+    btn.hidden = true;
+    btn.classList.remove('on');
+    delete btn.dataset.track;
+    btn.textContent = 'CC';
+    btn.title = 'Subtitles';
+  }
+}
+
+/* External subtitle tracks returned by the Worker (the HLS source itself has
+   no subtitle renditions). They are plain <track> elements, so the same CC
+   button works with both hls.js and native HLS. */
+function installStreamSubs(subs) {
+  const video = streamVideo();
+  const btn = $('#stream-cc');
+  if (!video) return;
+  if (state.streamHls && state.streamHls.subtitleTracks && state.streamHls.subtitleTracks.length) {
+    /* The stream carries its own subtitle renditions: keep those. */
+    syncStreamCcButton();
+    return;
+  }
+  for (const el of Array.from(video.querySelectorAll('track[data-stream-sub]'))) el.remove();
+  if (!Array.isArray(subs) || !subs.length) {
+    syncStreamCcButton();
+    return;
+  }
+  subs.forEach((sub, i) => {
+    if (!sub || !sub.url) return;
+    const el = document.createElement('track');
+    el.kind = 'subtitles';
+    el.label = sub.label || ('Subtitle ' + (i + 1));
+    el.srclang = sub.lang || 'und';
+    el.src = sub.url;
+    el.dataset.streamSub = '1';
+    el.addEventListener('load', () => syncStreamCcButton());
+    el.addEventListener('error', () => syncStreamCcButton());
+    video.appendChild(el);
+  });
+  if (btn) btn.hidden = false;
+  setTimeout(syncStreamCcButton, 150);
+  setTimeout(syncStreamCcButton, 800);
+}
+
+function syncStreamCcButton() {
+  const btn = $('#stream-cc');
+  const hls = state.streamHls;
+  const video = streamVideo();
+  if (!btn) return;
+  let tracks = [];
+  if (hls && hls.subtitleTracks && hls.subtitleTracks.length) {
+    tracks = hls.subtitleTracks.map((t, i) => ({ i, name: t.name || t.lang || ('Sub ' + (i + 1)), lang: t.lang || '' }));
+  } else if (video && video.textTracks && video.textTracks.length) {
+    for (let i = 0; i < video.textTracks.length; i++) {
+      const t = video.textTracks[i];
+      if (t.kind === 'subtitles' || t.kind === 'captions') tracks.push({ i, name: t.label || t.language || ('Sub ' + (i + 1)), lang: t.language || '' });
+    }
+  }
+  if (!tracks.length) { btn.hidden = true; btn.classList.remove('on'); return; }
+  btn.hidden = false;
+  const active = parseInt(btn.dataset.track, 10);
+  const on = Number.isFinite(active) && active >= 0;
+  btn.classList.toggle('on', on);
+  btn.textContent = on ? 'CC On' : 'CC';
+  btn.title = on ? ('Subtitles: ' + (tracks.find(t => t.i === active)?.name || 'On')) : 'Subtitles';
+}
+
+function setStreamSubtitle(index) {
+  const hls = state.streamHls;
+  const video = streamVideo();
+  const btn = $('#stream-cc');
+  if (hls && hls.subtitleTracks && hls.subtitleTracks.length) {
+    hls.subtitleTrack = index;
+    hls.subtitleDisplay = index >= 0;
+  } else if (video && video.textTracks) {
+    for (let i = 0; i < video.textTracks.length; i++) {
+      const t = video.textTracks[i];
+      if (t.kind === 'subtitles' || t.kind === 'captions') t.mode = (i === index ? 'showing' : 'disabled');
+    }
+  }
+  if (btn) {
+    if (index >= 0) btn.dataset.track = String(index);
+    else delete btn.dataset.track;
+  }
+  syncStreamCcButton();
+}
+
+function cycleStreamSubtitle() {
+  const hls = state.streamHls;
+  const video = streamVideo();
+  const btn = $('#stream-cc');
+  let count = 0;
+  if (hls && hls.subtitleTracks) count = hls.subtitleTracks.length;
+  else if (video && video.textTracks) {
+    for (let i = 0; i < video.textTracks.length; i++) {
+      const t = video.textTracks[i];
+      if (t.kind === 'subtitles' || t.kind === 'captions') count++;
+    }
+  }
+  if (!count) { toast('No subtitles available for this stream.'); return; }
+  const cur = parseInt(btn && btn.dataset.track, 10);
+  const next = (!Number.isFinite(cur) || cur < 0) ? 0 : (cur + 1 >= count ? -1 : cur + 1);
+  setStreamSubtitle(next);
+  if (next < 0) toast('Subtitles off');
+  else {
+    let name = 'Subtitle ' + (next + 1);
+    if (hls && hls.subtitleTracks && hls.subtitleTracks[next]) name = hls.subtitleTracks[next].name || hls.subtitleTracks[next].lang || name;
+    toast('Subtitles: ' + name);
+  }
+}
+
+function setupStreamSubs(item, season, episode) {
+  clearStreamSubs();
+  const btn = $('#stream-cc');
+  // Only show CC button for films/series; match streams rarely have subs.
+  if (btn) btn.hidden = !(item && item.id);
+}
+
+function stopStreamHls() {
+  if (state.streamHls) {
+    try { state.streamHls.destroy(); } catch (e) { /* ignored */ }
+    state.streamHls = null;
+  }
+  const video = streamVideo();
+  if (!video) return;
+  try { video.pause(); } catch (e) { /* ignored */ }
+  video.hidden = true;
+  video.removeAttribute('src');
+  try { video.load(); } catch (e) { /* ignored */ }
+}
+
 function setStreamFrame(url, note) {
   const overlay = $('#stream-overlay');
   const frame = $('#stream-iframe');
@@ -1225,6 +1397,7 @@ function setStreamFrame(url, note) {
   overlay.dataset.url = url || '';
   if (note && $('#stream-note')) $('#stream-note').textContent = note;
   if (!url) return;
+  stopStreamHls();
   clearTimeout(streamTimer);
   frame.hidden = true;
   setStreamLoading(true, 'Loading player…');
@@ -1240,7 +1413,81 @@ function setStreamFrame(url, note) {
     if (overlay.hidden) return;
     frame.hidden = false;
     setStreamLoading(false);
-  }, 4500);
+  }, 8000);
+}
+
+/* Native playback through hls.js, so films and matches never load a third
+   party player page (and therefore never load its ad scripts). */
+function playStreamHls(url, note, subs) {
+  const overlay = $('#stream-overlay');
+  const video = streamVideo();
+  if (!overlay || !video || !url) return;
+  clearTimeout(streamTimer);
+  stopStreamHls();
+  const frame = $('#stream-iframe');
+  if (frame) {
+    frame.onload = null;
+    frame.hidden = true;
+    frame.src = 'about:blank';
+  }
+  overlay.dataset.url = url;
+  if (note && $('#stream-note')) $('#stream-note').textContent = note;
+  video.hidden = false;
+  video.crossOrigin = 'anonymous';
+  setStreamLoading(true, 'Connecting to the stream…');
+
+  const fail = (msg) => {
+    setStreamLoading(true, msg || 'Stream unavailable.');
+  };
+  const ready = () => {
+    setStreamLoading(false);
+    try { video.play().catch(() => { /* user can press play */ }); } catch (e) { /* ignored */ }
+  };
+
+  if (window.Hls && Hls.isSupported()) {
+    const hls = new Hls(hlsOptions());
+    state.streamHls = hls;
+    let retries = 0;
+    hls.loadSource(url);
+    hls.attachMedia(video);
+    hls.on(Hls.Events.MANIFEST_PARSED, () => {
+      const q = loadSettings().quality;
+      if (q === 'low') hls.autoLevelCapping = 0;
+      else if (q === 'medium' && hls.levels && hls.levels.length > 1) hls.autoLevelCapping = 1;
+      ready();
+      installStreamSubs(subs);
+      syncStreamCcButton();
+    });
+    if (Hls.Events.SUBTITLE_TRACKS_UPDATED) {
+      hls.on(Hls.Events.SUBTITLE_TRACKS_UPDATED, () => syncStreamCcButton());
+    }
+    hls.on(Hls.Events.ERROR, (_e, d) => {
+      if (!d.fatal) return;
+      if (d.type === Hls.ErrorTypes.NETWORK_ERROR && retries < 3) {
+        retries += 1;
+        setStreamLoading(true, 'Reconnecting…');
+        hls.startLoad();
+        return;
+      }
+      if (d.type === Hls.ErrorTypes.MEDIA_ERROR && retries < 2) {
+        retries += 1;
+        setStreamLoading(true, 'Recovering stream…');
+        hls.recoverMediaError();
+        return;
+      }
+      fail('Stream unavailable — try another match or channel.');
+    });
+    video.addEventListener('loadedmetadata', () => { setStreamLoading(false); installStreamSubs(subs); syncStreamCcButton(); }, { once: true });
+    return;
+  }
+
+  if (video.canPlayType('application/vnd.apple.mpegurl')) {
+    video.src = url;
+    video.addEventListener('loadedmetadata', () => { ready(); installStreamSubs(subs); syncStreamCcButton(); }, { once: true });
+    video.addEventListener('error', () => fail('Could not play this stream.'), { once: true });
+    return;
+  }
+  fail('Player not supported in this browser.');
 }
 
 function openStream(opts) {
@@ -1269,19 +1516,16 @@ function openStream(opts) {
       if ($('#stream-episode')) $('#stream-episode').value = episode;
     }
   }
-  const openBtn = $('#stream-open');
-  if (openBtn) {
-    const ext = opts.external || opts.url || '';
-    if (ext) openBtn.dataset.streamOpen = ext;
-    else delete openBtn.dataset.streamOpen;
-    openBtn.hidden = !ext;
-  }
   if ($('#stream-loading')?.querySelector('span') && opts.loadingText) {
     $('#stream-loading').querySelector('span').textContent = opts.loadingText;
   }
-  if (opts.url) {
+  setupStreamSubs(opts.item || null, opts.season, opts.episode);
+  if (opts.hls) {
+    playStreamHls(opts.hls, opts.note);
+  } else if (opts.url) {
     setStreamFrame(opts.url, opts.note);
   } else {
+    stopStreamHls();
     clearTimeout(streamTimer);
     frame.hidden = true;
     frame.onload = null;
@@ -1296,6 +1540,7 @@ function closeStream() {
   const frame = $('#stream-iframe');
   if (!overlay || overlay.hidden) return;
   clearTimeout(streamTimer);
+  stopStreamHls();
   overlay.hidden = true;
   document.body.classList.remove('stream-open');
   if (frame) {
@@ -1312,48 +1557,67 @@ function closeStream() {
   }
 }
 
+function loadFilmStream(item, season, episode) {
+  if (!item || !item.id) {
+    toast('This title is missing its player id.');
+    return;
+  }
+  fetch(filmEndpoint(item, season, episode), { cache: 'no-store' })
+    .then((res) => res.json())
+    .then((json) => {
+      const overlay = $('#stream-overlay');
+      if (!overlay || overlay.hidden || state.streamItem !== item) return;
+      if (!json || !json.ok || !json.hls) throw new Error('No stream');
+      const hasSubs = Array.isArray(json.subs) && json.subs.length > 0;
+      const note = item.type === 'tv'
+        ? `Season ${season} · Episode ${episode} — streaming ad-free${hasSubs ? ' · subtitles available' : ''}.`
+        : `Streaming ad-free${hasSubs ? ' · subtitles available' : ''}.`;
+      playStreamHls(json.hls, note, json.subs);
+    })
+    .catch(() => {
+      const overlay = $('#stream-overlay');
+      if (!overlay || overlay.hidden) return;
+      /* Fallback: the same vixsrc player with its ad tags stripped. */
+      setStreamFrame(filmEmbedEndpoint(item, season, episode),
+        'Player ready — press play if needed. If it stays blank, try the title again.');
+    });
+}
+
 function playMedia(item) {
   if (!item) return;
   addContinue(item);
-  const embed = window.MouadMovies && MouadMovies.embedUrl ? MouadMovies.embedUrl(item) : '';
-  if (embed) {
-    openStream({
-      url: embed,
-      item,
-      season: 1,
-      episode: 1,
-      title: item.title || 'Now playing',
-      kicker: item.type === 'tv' ? 'SERIES' : 'FILM',
-      note: item.type === 'tv'
-        ? 'Season 1 · Episode 1 — change it above, then press play.'
-        : 'Press play to start the film.',
-      external: embed
-    });
-    return;
-  }
-  /* Fallback for a title without a TMDB id: keep the old external route. */
-  const url = window.MouadMovies ? MouadMovies.watchUrl(item) : 'https://vivarium.st/';
-  const win = window.open(url, '_blank', 'noopener');
-  if (!win) {
-    toast('This title is missing its player id.');
-    try { location.href = url; } catch (e) { /* ignored */ }
-  }
+  openStream({
+    item,
+    season: 1,
+    episode: 1,
+    title: item.title || 'Now playing',
+    kicker: item.type === 'tv' ? 'SERIES' : 'FILM',
+    note: item.type === 'tv'
+      ? 'Season 1 · Episode 1 — loading the player…'
+      : 'Starting the film…',
+    loadingText: 'Connecting to the player…'
+  });
+  loadFilmStream(item, 1, 1);
 }
 
 function goStreamEpisode() {
   const item = state.streamItem;
-  if (!item || item.type !== 'tv' || !window.MouadMovies) return;
+  if (!item || item.type !== 'tv') return;
   const season = Math.max(1, parseInt($('#stream-season') && $('#stream-season').value, 10) || 1);
   const episode = Math.max(1, parseInt($('#stream-episode') && $('#stream-episode').value, 10) || 1);
-  const embed = MouadMovies.embedUrl(item, season, episode);
-  if (!embed) return;
   if ($('#stream-season')) $('#stream-season').value = season;
   if ($('#stream-episode')) $('#stream-episode').value = episode;
-  const note = `Season ${season} · Episode ${episode} — press play.`;
-  const openBtn = $('#stream-open');
-  if (openBtn) openBtn.dataset.streamOpen = embed;
-  if ($('#stream-note')) $('#stream-note').textContent = note;
-  setStreamFrame(embed, note);
+  stopStreamHls();
+  clearTimeout(streamTimer);
+  const frame = $('#stream-iframe');
+  if (frame) {
+    frame.onload = null;
+    frame.hidden = true;
+    frame.src = 'about:blank';
+  }
+  if ($('#stream-note')) $('#stream-note').textContent = `Season ${season} · Episode ${episode} — loading…`;
+  setStreamLoading(true, `Loading S${season}E${episode}…`);
+  loadFilmStream(item, season, episode);
 }
 
 function playMatch(m) {
@@ -1365,41 +1629,28 @@ function playMatch(m) {
     openBeinChannels();
     return;
   }
-  if (/fabor-tv\.vip\/matches\/watch-/.test(link)) {
-    openStream({
-      url: link,
-      title,
-      kicker: 'MATCH',
-      note: 'Fabor TV match page — start the stream below.',
-      external: link
-    });
-    return;
-  }
   openStream({
     title,
     kicker: m.status === 'live' ? 'LIVE MATCH' : 'MATCH',
     note: 'Connecting to the live stream…',
-    loadingText: 'Connecting to live stream…',
-    external: link
+    loadingText: 'Connecting to live stream…'
   });
   fetch(streamEndpoint(link), { cache: 'no-store' })
     .then((res) => res.json())
     .then((json) => {
-      if (!json || !json.play) throw new Error('No player');
+      if (!json || (!json.hls && !json.play)) throw new Error('No player');
       const overlay = $('#stream-overlay');
       if (!overlay || overlay.hidden) return;
-      setStreamFrame(json.play, json.kind === 'live'
-        ? 'Live match player — press play if needed.'
-        : 'Press play to start the stream.');
+      if (json.hls) {
+        playStreamHls(json.hls, 'Live match — ad-free stream.');
+      } else {
+        setStreamFrame(json.play, 'Live match player — press play if needed.');
+      }
     })
     .catch(() => {
       const overlay = $('#stream-overlay');
       if (!overlay || overlay.hidden) return;
-      setStreamLoading(false, 'Stream unavailable');
-      if ($('#stream-loading')?.querySelector('span')) {
-        $('#stream-loading').querySelector('span').textContent = 'This stream is unavailable right now. Try a beIN channel.';
-        $('#stream-loading').hidden = false;
-      }
+      setStreamLoading(true, 'This stream is unavailable right now. Try a beIN channel.');
       if ($('#stream-note')) $('#stream-note').textContent = 'Stream unavailable — use a beIN channel instead.';
       toast('Live player unavailable — choose a beIN channel.');
     });
@@ -1886,19 +2137,9 @@ function onKeyDown(e) {
   if (keys[k]) showView(keys[k]);
 }
 function onDocumentClick(e) {
+  if (e.target.closest('[data-stream-cc]')) { cycleStreamSubtitle(); return; }
   if (e.target.closest('[data-stream-close]')) { closeStream(); return; }
   if (e.target.closest('[data-stream-go]')) { goStreamEpisode(); return; }
-  const streamOpen = e.target.closest('[data-stream-open]');
-  if (streamOpen) {
-    const url = streamOpen.dataset.streamOpen;
-    if (!url) return;
-    if (window.MouadApp && typeof window.MouadApp.openBrowser === 'function') {
-      try { window.MouadApp.openBrowser(url); return; } catch (err) { /* fall through */ }
-    }
-    const win = window.open(url, '_blank', 'noopener');
-    if (!win) { toast('Could not open the browser.'); }
-    return;
-  }
   if (e.target.closest('[data-md-watch]')) {
     const data = matchesFor(state.matchesDay);
     const selected = data && (data.matches || []).find((x) => x.id === state.matchSel);
