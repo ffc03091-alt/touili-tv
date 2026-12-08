@@ -1387,6 +1387,22 @@ body.stage-full .stage-hint { bottom: 80px; }
 .stream-btn:hover, .stream-btn:focus-visible { background: #2a2a2a; outline: 2px solid #fff; outline-offset: 1px; }
 .stream-btn.on { background: #fff; color: #111; border-color: #fff; }
 .stream-btn.on:hover, .stream-btn.on:focus-visible { background: #e8e8e8; }
+.stream-q {
+  padding: 5px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #161616;
+  color: #cfcfcf;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: .04em;
+  white-space: nowrap;
+}
+.stream-q.is-4k {
+  border-color: #f5c518;
+  background: rgba(245, 197, 24, .12);
+  color: #f5c518;
+}
 .stream-btn.close {
   width: 38px;
   height: 38px;

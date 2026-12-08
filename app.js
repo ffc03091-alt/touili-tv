@@ -140,8 +140,10 @@ function unique(items) {
 }
 function hlsOptions() {
   const q = loadSettings().quality || 'auto';
-  const light = q === 'low';
-  const medium = q === 'medium';
+  const film = !!state.streamItem;
+  const filmQ = filmQuality();
+  const light = film ? filmQ === 'data' : q === 'low';
+  const medium = !film && q === 'medium';
   const xtream = /^(xt-|bein-)/.test(String(state.current || ''));
   const app = !!window.TOUILI_APP;
   return {
@@ -154,7 +156,10 @@ function hlsOptions() {
     maxBufferLength: xtream ? (light ? 12 : medium ? 18 : (app ? 20 : 30)) : (light ? 6 : medium ? 9 : 12),
     maxMaxBufferLength: xtream ? (light ? 30 : medium ? 35 : (app ? 40 : 60)) : (light ? 15 : medium ? 24 : 30),
     backBufferLength: xtream ? (app ? 20 : 60) : (app ? 12 : 20),
-    capLevelToPlayerSize: true,
+    /* Films should always render at the best level the device can decode —
+       capping to the display size would drop a 1080p master to 480p inside a
+       small player window. */
+    capLevelToPlayerSize: !film,
     appendErrorMaxRetry: 5,
     fragLoadingMaxRetry: 5,
     fragLoadingRetryDelay: 500,
@@ -166,6 +171,33 @@ function hlsOptions() {
     levelLoadingRetryDelay: 500,
     levelLoadingMaxRetryTimeout: 3000
   };
+}
+
+/* ---------- film quality ---------- */
+function hevcPlayable() {
+  try {
+    const MS = window.MediaSource || window.ManagedMediaSource;
+    const types = [
+      'video/mp4; codecs="hvc1.1.6.L120.90"',
+      'video/mp4; codecs="hev1.1.6.L120.90"',
+      'video/mp4; codecs="hvc1.2.4.L153.B0"',
+      'video/mp4; codecs="hev1.2.4.L153.B0"'
+    ];
+    const probe = document.createElement('video');
+    return types.some((t) =>
+      (MS && typeof MS.isTypeSupported === 'function' && MS.isTypeSupported(t)) ||
+      probe.canPlayType(t) === 'probably'
+    );
+  } catch (e) { return false; }
+}
+function filmQuality() {
+  const q = loadSettings().filmQuality;
+  return q === '4k' || q === '1080' || q === 'data' ? q : 'auto';
+}
+function filmWantsHevc() {
+  /* 4K is opt-in: the only 2160p master is HEVC and many WebViews cannot
+     decode it, so Auto keeps the reliable 1080p H.264 source. */
+  return filmQuality() === '4k';
 }
 
 /* ---------- beIN library ---------- */
@@ -1232,6 +1264,7 @@ function filmEndpoint(item, season, episode, refresh, source) {
   }
   if (refresh) q.set('refresh', '1');
   if (source) q.set('source', source);
+  else if (filmWantsHevc()) q.set('q', '4k');
   return `${remoteBase()}/film?${q.toString()}`;
 }
 
@@ -1250,6 +1283,16 @@ function setStreamLoading(on, text) {
   box.hidden = !on;
   const label = box.querySelector('span');
   if (label && text) label.textContent = text;
+}
+
+function setStreamQuality(label, codec) {
+  const badge = $('#stream-quality');
+  if (!badge) return;
+  const text = String(label || '').trim();
+  badge.hidden = !text;
+  badge.textContent = text;
+  badge.title = text ? `${text}${codec ? ` · ${codec}` : ''} stream` : '';
+  badge.classList.toggle('is-4k', /4k|2160/i.test(text));
 }
 
 function streamVideo() {
@@ -1713,9 +1756,13 @@ function playStreamHls(url, note, subs, onFail) {
     hls.loadSource(url);
     hls.attachMedia(video);
     hls.on(Hls.Events.MANIFEST_PARSED, () => {
-      const q = loadSettings().quality;
-      if (q === 'low') hls.autoLevelCapping = 0;
-      else if (q === 'medium' && hls.levels && hls.levels.length > 1) hls.autoLevelCapping = 1;
+      if (state.streamItem) {
+        if (filmQuality() === 'data' && hls.levels && hls.levels.length) hls.autoLevelCapping = 0;
+      } else {
+        const q = loadSettings().quality;
+        if (q === 'low') hls.autoLevelCapping = 0;
+        else if (q === 'medium' && hls.levels && hls.levels.length > 1) hls.autoLevelCapping = 1;
+      }
       ready();
       installStreamSubs(subs);
       syncStreamCcButton();
@@ -1774,6 +1821,7 @@ function openStream(opts) {
   if ($('#stream-kicker')) $('#stream-kicker').textContent = opts.kicker || 'NOW PLAYING';
   if ($('#stream-title')) $('#stream-title').textContent = opts.title || 'Now playing';
   if ($('#stream-note')) $('#stream-note').textContent = opts.note || 'Press play in the player below.';
+  setStreamQuality('', '');
   const epBox = $('#stream-ep');
   const isSeries = !!(opts.item && opts.item.type === 'tv');
   if (epBox) {
@@ -1822,6 +1870,7 @@ function closeStream() {
     frame.src = 'about:blank';
   }
   setStreamLoading(true, 'Loading player…');
+  setStreamQuality('', '');
   state.streamItem = null;
   const back = state.streamReturnFocus;
   state.streamReturnFocus = null;
@@ -1871,9 +1920,12 @@ function loadFilmStream(item, season, episode, attempt, source, tried) {
       const used = String(json.source || source || '').trim();
       if (used && tried.indexOf(used) < 0) tried.push(used);
       const hasSubs = Array.isArray(json.subs) && json.subs.length > 0;
+      const qLabel = String(json.quality || '').trim();
+      setStreamQuality(qLabel, String(json.codec || '').trim());
+      const qNote = qLabel ? ` in ${qLabel}${json.codec ? ` ${json.codec}` : ''}` : '';
       const note = item.type === 'tv'
-        ? `Season ${season} · Episode ${episode} — streaming ad-free${hasSubs ? ' · subtitles available' : ''}.`
-        : `Streaming ad-free${hasSubs ? ' · subtitles available' : ''}.`;
+        ? `Season ${season} · Episode ${episode} — streaming ad-free${qNote}${hasSubs ? ' · subtitles available' : ''}.`
+        : `Streaming ad-free${qNote}${hasSubs ? ' · subtitles available' : ''}.`;
       playStreamHls(json.hls, note, json.subs, (info) => {
         const detail = String((info && (info.details || (info.error && info.error.message))) || '');
         retry(/codec|incompatible|hev1|hvc1/i.test(detail));
@@ -1959,6 +2011,7 @@ function playMatch(m) {
 function renderSettings() {
   const s = loadSettings();
   if ($('#set-quality')) $('#set-quality').value = s.quality || 'auto';
+  if ($('#set-film-quality')) $('#set-film-quality').value = filmQuality();
   if ($('#set-lang')) $('#set-lang').value = s.lang || 'en';
   if ($('#set-theme')) $('#set-theme').value = s.theme || 'violet';
   const c = navigator.connection || {};
@@ -1970,6 +2023,20 @@ function bindSettings() {
     saveSettings({ quality: e.target.value });
     if (state.current && $('#player-video')) tune(state.current, true);
     toast('Streaming quality saved');
+  });
+  $('#set-film-quality')?.addEventListener('change', (e) => {
+    const val = e.target.value;
+    saveSettings({ filmQuality: val });
+    toast(val === '4k'
+      ? (hevcPlayable() ? '4K enabled — HEVC 2160p' : '4K enabled — falls back to 1080p if unsupported')
+      : 'Film quality saved');
+    if (state.streamItem) {
+      const item = state.streamItem;
+      const season = Math.max(1, parseInt($('#stream-season')?.value, 10) || 1);
+      const episode = Math.max(1, parseInt($('#stream-episode')?.value, 10) || 1);
+      stopStreamHls();
+      loadFilmStream(item, season, episode);
+    }
   });
   $('#set-lang')?.addEventListener('change', (e) => {
     saveSettings({ lang: e.target.value });
