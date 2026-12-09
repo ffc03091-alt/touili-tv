@@ -1938,16 +1938,25 @@ function filmAbort(ms) {
   return controller.signal;
 }
 
+function filmRelayBase() {
+  try {
+    const raw = localStorage.getItem('touili_film_relay') || '';
+    return /^https?:\/\//i.test(raw) ? raw.replace(/\/+$/, '') : '';
+  } catch (e) { return ''; }
+}
+
 /* The Vidprime API throttles Cloudflare's shared Worker egress (HTTP 429) but
-   not the phone's own connection. Inside the APK the local server calls the API
-   and injects the key; the Worker then only probes the CDN and returns the
-   already-proxied HLS URL, exactly like /film does on the website. */
-function localFilmResolve(item, season, episode, source) {
+   not a normal host. Inside the APK the local server calls the API and injects
+   the key; the Worker then only probes the CDN and returns the already-proxied
+   HLS URL, exactly like /film does on the website. A browser can point
+   `localStorage.touili_film_relay` at an external relay for the same flow. */
+function localFilmResolve(item, season, episode, source, apiBase) {
   const path = item.type === 'tv'
     ? `tv/${item.id}/${Math.max(1, parseInt(season, 10) || 1)}/${Math.max(1, parseInt(episode, 10) || 1)}`
     : `movie/${item.id}`;
   const wanted = source || (filmWantsHevc() ? 'h5kq' : 'w7dn');
-  return fetch(`/vp?path=${encodeURIComponent(path)}&source=${encodeURIComponent(wanted)}`, { cache: 'no-store', signal: filmAbort(20000) })
+  const prefix = apiBase ? String(apiBase).replace(/\/+$/, '') : '';
+  return fetch(`${prefix}/vp?path=${encodeURIComponent(path)}&source=${encodeURIComponent(wanted)}`, { cache: 'no-store', signal: filmAbort(20000) })
     .then((res) => res.json())
     .then((json) => {
       if (!json || json.result === false) {
@@ -1986,8 +1995,11 @@ function localFilmResolve(item, season, episode, source) {
 
 function filmResolveJson(item, season, episode, attempt, source) {
   if (window.TOUILI_APP) return localFilmResolve(item, season, episode, source);
-  return fetch(filmEndpoint(item, season, episode, attempt > 0, source), { cache: 'no-store', signal: filmAbort(18000) })
+  const worker = () => fetch(filmEndpoint(item, season, episode, attempt > 0, source), { cache: 'no-store', signal: filmAbort(18000) })
     .then((res) => res.json());
+  const relay = filmRelayBase();
+  if (relay) return localFilmResolve(item, season, episode, source, relay).catch(worker);
+  return worker();
 }
 
 function loadFilmStream(item, season, episode, attempt, source, tried) {
