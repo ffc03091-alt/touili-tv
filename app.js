@@ -1285,6 +1285,13 @@ function setStreamLoading(on, text) {
   if (label && text) label.textContent = text;
 }
 
+function setStreamFailed(on) {
+  const box = $('#stream-loading');
+  const btn = $('#stream-retry');
+  if (box) box.classList.toggle('is-error', !!on);
+  if (btn) btn.hidden = !on;
+}
+
 function setStreamQuality(label, codec) {
   const badge = $('#stream-quality');
   if (!badge) return;
@@ -1356,6 +1363,40 @@ function vttTime(text) {
 /* Android WebView does not reliably render native <track> captions, so the
    overlay draws the cues itself. The same renderer also keeps subtitles
    visible in normal mobile browsers. */
+/* Subtitles from OpenSubtitles are served CORS-open but often encoded in
+   Windows-1256 (Arabic). The Worker cannot fetch them (Cloudflare bot wall),
+   so the device downloads the file and decodes it here before parsing. */
+const CP1256_TABLE = [
+  8364,1662,8218,402,8222,8230,8224,8225,710,8240,1657,8249,338,1670,1688,1672,
+  1711,8216,8217,8220,8221,8226,8211,8212,1705,8482,1681,8250,339,8204,8205,1722,
+  160,1548,162,163,164,165,166,167,168,169,1726,171,172,173,174,175,
+  176,177,178,179,180,181,182,183,184,185,1563,187,188,189,190,1567,
+  1729,1569,1570,1571,1572,1573,1574,1575,1576,1577,1578,1579,1580,1581,1582,1583,
+  1584,1585,1586,1587,1588,1589,1590,215,1591,1592,1593,1594,1600,1601,1602,1603,
+  224,1604,226,1605,1606,1607,1608,231,232,233,234,235,1609,1610,238,239,1611,
+  1612,1613,1614,244,1615,1616,247,1617,249,1618,251,252,8206,8207,1746
+];
+
+function decodeSubtitleBuffer(buffer) {
+  const bytes = new Uint8Array(buffer);
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) {
+    try { return new TextDecoder('utf-16le').decode(bytes.subarray(2)); } catch (e) { /* fall through */ }
+  }
+  if (bytes[0] === 0xfe && bytes[1] === 0xff) {
+    try { return new TextDecoder('utf-16be').decode(bytes.subarray(2)); } catch (e) { /* fall through */ }
+  }
+  const body = bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf ? bytes.subarray(3) : bytes;
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(body);
+  } catch (e) { /* not UTF-8: decode Windows-1256 below */ }
+  let out = '';
+  for (let i = 0; i < body.length; i++) {
+    const b = body[i];
+    out += b < 128 ? String.fromCharCode(b) : String.fromCodePoint(CP1256_TABLE[b - 128]);
+  }
+  return out;
+}
+
 function parseVtt(text) {
   const cues = [];
   const src = String(text || '').replace(/\r\n?/g, '\n').replace(/^\uFEFF/, '');
@@ -1515,9 +1556,9 @@ function loadStreamSubCues(index) {
   if (track.cues) return Promise.resolve(track.cues);
   if (track.pending) return track.pending;
   track.pending = fetch(track.url, { cache: 'no-store', mode: 'cors' })
-    .then((res) => { if (!res.ok) throw new Error('sub ' + res.status); return res.text(); })
-    .then((text) => {
-      const cues = parseVtt(text);
+    .then((res) => { if (!res.ok) throw new Error('sub ' + res.status); return res.arrayBuffer(); })
+    .then((buffer) => {
+      const cues = parseVtt(decodeSubtitleBuffer(buffer));
       if (!cues.length) throw new Error('empty subtitle');
       track.cues = cues;
       track.pending = null;
@@ -1779,7 +1820,7 @@ function playStreamHls(url, note, subs, onFail) {
         fatal(d, 'Switching to a compatible stream…');
         return;
       }
-      if (d.type === Hls.ErrorTypes.NETWORK_ERROR && retries < 3) {
+      if (d.type === Hls.ErrorTypes.NETWORK_ERROR && retries < (state.streamItem && /manifest/i.test(detail) ? 0 : 3)) {
         retries += 1;
         setStreamLoading(true, 'Reconnecting…');
         hls.startLoad();
@@ -1822,6 +1863,7 @@ function openStream(opts) {
   if ($('#stream-title')) $('#stream-title').textContent = opts.title || 'Now playing';
   if ($('#stream-note')) $('#stream-note').textContent = opts.note || 'Press play in the player below.';
   setStreamQuality('', '');
+  setStreamFailed(false);
   const epBox = $('#stream-ep');
   const isSeries = !!(opts.item && opts.item.type === 'tv');
   if (epBox) {
@@ -1888,6 +1930,66 @@ function nextFilmSource(tried) {
   return null;
 }
 
+/* Abort a film request instead of leaving the player on "Connecting…" forever
+   when the resolver stalls. */
+function filmAbort(ms) {
+  const controller = new AbortController();
+  setTimeout(() => controller.abort(), ms);
+  return controller.signal;
+}
+
+/* The Vidprime API throttles Cloudflare's shared Worker egress (HTTP 429) but
+   not the phone's own connection. Inside the APK the local server calls the API
+   and injects the key; the Worker then only probes the CDN and returns the
+   already-proxied HLS URL, exactly like /film does on the website. */
+function localFilmResolve(item, season, episode, source) {
+  const path = item.type === 'tv'
+    ? `tv/${item.id}/${Math.max(1, parseInt(season, 10) || 1)}/${Math.max(1, parseInt(episode, 10) || 1)}`
+    : `movie/${item.id}`;
+  const wanted = source || (filmWantsHevc() ? 'h5kq' : 'w7dn');
+  return fetch(`/vp?path=${encodeURIComponent(path)}&source=${encodeURIComponent(wanted)}`, { cache: 'no-store', signal: filmAbort(20000) })
+    .then((res) => res.json())
+    .then((json) => {
+      if (!json || json.result === false) {
+        const message = String((json && json.message) || 'no source');
+        const err = new Error(message);
+        err.source = wanted;
+        if (/too many|rate|429/i.test(message)) err.status = 429;
+        throw err;
+      }
+      const stream = Array.isArray(json.sources) ? json.sources[0] : null;
+      if (!stream || !stream.url) {
+        const err = new Error('no source');
+        err.source = wanted;
+        throw err;
+      }
+      const q = new URLSearchParams({
+        tmdb: String(item.id),
+        type: item.type === 'tv' ? 'tv' : 'movie',
+        source: wanted,
+        u: stream.url,
+        title: String(json.title || item.title || '')
+      });
+      if (item.type === 'tv') {
+        q.set('s', String(Math.max(1, parseInt(season, 10) || 1)));
+        q.set('e', String(Math.max(1, parseInt(episode, 10) || 1)));
+      }
+      if (json.imdb_id) q.set('imdb', String(json.imdb_id));
+      if (Array.isArray(stream.tracks) && stream.tracks.length) {
+        try { q.set('tracks', btoa(unescape(encodeURIComponent(JSON.stringify(stream.tracks))))); }
+        catch (e) { /* optional */ }
+      }
+      return fetch(`${remoteBase()}/film/resolve?${q.toString()}`, { cache: 'no-store', signal: filmAbort(22000) })
+        .then((res) => res.json());
+    });
+}
+
+function filmResolveJson(item, season, episode, attempt, source) {
+  if (window.TOUILI_APP) return localFilmResolve(item, season, episode, source);
+  return fetch(filmEndpoint(item, season, episode, attempt > 0, source), { cache: 'no-store', signal: filmAbort(18000) })
+    .then((res) => res.json());
+}
+
 function loadFilmStream(item, season, episode, attempt, source, tried) {
   if (!item || !item.id) {
     toast('This title is missing its player id.');
@@ -1897,26 +1999,37 @@ function loadFilmStream(item, season, episode, attempt, source, tried) {
   tried = Array.isArray(tried) ? tried.slice() : [];
   if (source && tried.indexOf(source) < 0) tried.push(source);
 
-  const unavailable = () => {
-    setStreamLoading(true, 'Stream unavailable right now. Please try again.');
-    if ($('#stream-note')) $('#stream-note').textContent = 'This title could not be resolved. Try again in a moment.';
+  const unavailable = (err) => {
+    const limited = /too many|429|rate[-\s]?limit|busy/i.test(String((err && err.message) || ''));
+    setStreamLoading(true, limited
+      ? 'The stream provider is busy. Please try again in a minute.'
+      : 'Stream unavailable right now. Please try again.');
+    if ($('#stream-note')) $('#stream-note').textContent = limited
+      ? 'The stream provider is rate-limiting requests right now. Try again shortly.'
+      : 'This title could not be resolved. Try again in a moment.';
+    setStreamFailed(true);
   };
-  const retry = (codecFail) => {
+  const retry = (err, codecFail) => {
     const overlay = $('#stream-overlay');
     if (!overlay || overlay.hidden || state.streamItem !== item) return;
     const next = nextFilmSource(tried);
-    if (!next || attempt >= FILM_SOURCE_ORDER.length) { unavailable(); return; }
+    if (!next || attempt >= FILM_SOURCE_ORDER.length) { unavailable(err); return; }
     tried.push(next);
     setStreamLoading(true, codecFail ? 'Loading a compatible stream…' : 'Trying another source…');
     setTimeout(() => loadFilmStream(item, season, episode, attempt + 1, next, tried), codecFail ? 250 : 700);
   };
 
-  fetch(filmEndpoint(item, season, episode, attempt > 0, source), { cache: 'no-store' })
-    .then((res) => res.json())
+  if (!attempt) setStreamLoading(true, 'Finding a stream…');
+  setStreamFailed(false);
+  filmResolveJson(item, season, episode, attempt, source)
     .then((json) => {
       const overlay = $('#stream-overlay');
       if (!overlay || overlay.hidden || state.streamItem !== item) return;
-      if (!json || !json.ok || !json.hls) throw new Error('No stream');
+      if (!json || !json.ok || !json.hls) {
+        const err = new Error(String((json && json.error) || 'No stream'));
+        if (/429|too many/i.test(err.message)) err.status = 429;
+        throw err;
+      }
       const used = String(json.source || source || '').trim();
       if (used && tried.indexOf(used) < 0) tried.push(used);
       const hasSubs = Array.isArray(json.subs) && json.subs.length > 0;
@@ -1928,10 +2041,13 @@ function loadFilmStream(item, season, episode, attempt, source, tried) {
         : `Streaming ad-free${qNote}${hasSubs ? ' · subtitles available' : ''}.`;
       playStreamHls(json.hls, note, json.subs, (info) => {
         const detail = String((info && (info.details || (info.error && info.error.message))) || '');
-        retry(/codec|incompatible|hev1|hvc1/i.test(detail));
+        retry(null, /codec|incompatible|hev1|hvc1/i.test(detail));
       });
     })
-    .catch(() => retry(false));
+    .catch((err) => {
+      if (err && err.source && tried.indexOf(err.source) < 0) tried.push(err.source);
+      retry(err, false);
+    });
 }
 
 function playMedia(item) {
@@ -1969,6 +2085,16 @@ function goStreamEpisode() {
   if ($('#stream-note')) $('#stream-note').textContent = `Season ${season} · Episode ${episode} — loading…`;
   setStreamLoading(true, `Loading S${season}E${episode}…`);
   loadFilmStream(item, season, episode);
+}
+
+function retryFilmStream() {
+  const item = state.streamItem;
+  if (!item) return;
+  const season = Math.max(1, parseInt(($('#stream-season') || {}).value, 10) || 1);
+  const episode = Math.max(1, parseInt(($('#stream-episode') || {}).value, 10) || 1);
+  setStreamFailed(false);
+  setStreamLoading(true, 'Finding a stream…');
+  loadFilmStream(item, season, episode, 0, null, []);
 }
 
 function playMatch(m) {
@@ -2111,8 +2237,8 @@ function attachHls(video, url, errorBox) {
     hls.on(Hls.Events.ERROR, (_e, d) => {
       if (!d.fatal) return;
       const status = d.response && d.response.status;
-      if (status && [403, 404, 458].indexOf(status) >= 0) {
-        fail(`Channel unavailable (${status}) — switching to a working stream`);
+      if (status && [403, 404, 451, 456, 458].indexOf(status) >= 0) {
+        fail(`Channel unavailable (${status}) — the provider line is offline`);
         return;
       }
       if (status && [502, 520].indexOf(status) >= 0) {
@@ -2503,6 +2629,7 @@ function onKeyDown(e) {
   if (keys[k]) showView(keys[k]);
 }
 function onDocumentClick(e) {
+  if (e.target.closest('#stream-retry')) { retryFilmStream(); return; }
   if (e.target.closest('[data-stream-cc]')) { cycleStreamSubtitle(); return; }
   if (e.target.closest('[data-stream-full]')) { toggleStreamFullscreen(); return; }
   if (e.target.closest('[data-stream-close]')) { closeStream(); return; }

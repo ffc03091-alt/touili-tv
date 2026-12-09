@@ -1492,6 +1492,24 @@ body.stage-full .stage-hint { bottom: 80px; }
   animation: streamSpin .85s linear infinite;
 }
 @keyframes streamSpin { to { transform: rotate(360deg); } }
+.stream-loading.is-error i { display: none; }
+.stream-retry {
+  margin-top: 4px;
+  padding: 9px 22px;
+  border: 1px solid rgba(255,255,255,.28);
+  border-radius: 999px;
+  background: rgba(255,255,255,.08);
+  color: #fff;
+  font: inherit;
+  font-size: 12px;
+  letter-spacing: .04em;
+  cursor: pointer;
+}
+.stream-retry:hover, .stream-retry:focus-visible {
+  background: rgba(255,255,255,.18);
+  border-color: rgba(255,255,255,.5);
+}
+.stream-retry[hidden] { display: none; }
 
 /* ---------- intro ---------- */
 .intro-overlay {
