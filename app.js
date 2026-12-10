@@ -1,6 +1,6 @@
-/* ============================================================
+﻿/* ============================================================
    Mouad TV / app.js
-   Cinematic TV interface · HLS player · D-pad navigation
+   Cinematic TV interface Â· HLS player Â· D-pad navigation
    Movies & series catalogue (TMDB via Vivarium) + live TV.
    ============================================================ */
 
@@ -52,7 +52,7 @@ const VIEW_TITLES = {
   movies: ['Movies', 'Blockbusters, classics and new releases'],
   tv: ['TV Shows', 'Binge-worthy stories, one episode at a time'],
   anime: ['Anime', 'Japanese animation and cinematic worlds'],
-  matches: ['Matches', 'Live scores and today’s fixtures'],
+  matches: ['Matches', 'Live scores and todayâ€™s fixtures'],
   channels: ['Live TV', 'beIN Sports and international channels'],
   favorites: ['Favourites', 'Your saved channels'],
   recent: ['Recently watched', 'Channels you watched recently'],
@@ -61,23 +61,23 @@ const VIEW_TITLES = {
   search: ['Search', 'Find films, series, anime or channels'],
   xtream: ['Provider', 'Connect your Xtream account'],
   settings: ['Settings', 'Playback, provider and app preferences'],
-  about: ['About', 'Mouad TV · Premium streaming']
+  about: ['About', 'Mouad TV Â· Premium streaming']
 };
 
 const UI_CATS = {
-  bein:    { label: 'beIN Sports · HD · SD · 4K', icon: '◉' },
-  all:     { label: 'All channels',               icon: '▦' },
-  morocco: { label: 'Moroccan channels',          icon: '✦' },
-  sports:  { label: 'Sports',                     icon: '⚽' },
-  movies:  { label: 'Cinema',                     icon: '🎬' },
-  foreign: { label: 'International',              icon: '🌍' },
-  kids:    { label: 'Kids',                       icon: '🧸' },
-  news:    { label: 'News',                       icon: '📰' }
+  bein:    { label: 'beIN Sports Â· HD Â· SD Â· 4K', icon: 'â—‰' },
+  all:     { label: 'All channels',               icon: 'â–¦' },
+  morocco: { label: 'Moroccan channels',          icon: 'âœ¦' },
+  sports:  { label: 'Sports',                     icon: 'âš½' },
+  movies:  { label: 'Cinema',                     icon: 'ðŸŽ¬' },
+  foreign: { label: 'International',              icon: 'ðŸŒ' },
+  kids:    { label: 'Kids',                       icon: 'ðŸ§¸' },
+  news:    { label: 'News',                       icon: 'ðŸ“°' }
 };
 
 const HERO_FALLBACK = [
   { channel: true, ch: 'dw-en', title: 'The world, live', desc: 'International news and stories, around the clock.', kicker: 'LIVE TV' },
-  { channel: true, ch: 'eur-en', title: 'Tonight on Mouad TV', desc: 'Cinema, series, anime and live TV — curated for your screen.', kicker: 'MOUAD TV' },
+  { channel: true, ch: 'eur-en', title: 'Tonight on Mouad TV', desc: 'Cinema, series, anime and live TV â€” curated for your screen.', kicker: 'MOUAD TV' },
   { channel: true, ch: 'afr-fr', title: 'Stories without borders', desc: 'A calm, cinematic way to watch the world.', kicker: 'MOUAD TV' }
 ];
 
@@ -156,7 +156,7 @@ function hlsOptions() {
     maxBufferLength: xtream ? (light ? 12 : medium ? 18 : (app ? 20 : 30)) : (light ? 6 : medium ? 9 : 12),
     maxMaxBufferLength: xtream ? (light ? 30 : medium ? 35 : (app ? 40 : 60)) : (light ? 15 : medium ? 24 : 30),
     backBufferLength: xtream ? (app ? 20 : 60) : (app ? 12 : 20),
-    /* Films should always render at the best level the device can decode —
+    /* Films should always render at the best level the device can decode â€”
        capping to the display size would drop a 1080p master to 480p inside a
        small player window. */
     capLevelToPlayerSize: !film,
@@ -230,7 +230,7 @@ function beinIsWorkingLine() {
   return !!(L && xtBase(XT.base || '') === xtBase(L.base || ''));
 }
 function allChannels() {
-  return CHANNELS.concat(XT.channels, beinIsWorkingLine() ? [] : beinLibrary());
+  return dedupeChannels(CHANNELS.concat(XT.channels, beinIsWorkingLine() ? [] : beinLibrary()));
 }
 function chById(id) { return allChannels().find((c) => c.id === id); }
 function isBein(ch) {
@@ -310,15 +310,26 @@ function currentProgram(id) {
   const t = state.now.getTime();
   return ((state.guide && state.guide.schedule[id]) || []).find((p) => p.start <= t && t < p.end);
 }
+/* ÙƒÙˆÙ„Ø´ÙŠ ÙƒØ§Ù† Ù…Ø±Ø³ÙˆÙ… Ù…Ø±Ø§Øª (Xtream ÙƒÙŠØ±Ø¬Ø¹ Ù†ÙØ³ Ø§Ù„Ù‚Ù†Ø§Ø© Ø¨Ø²Ø§Ù Ø¯ÙŠØ§Ù„ Ø§Ù„Ù…Ø±Ø§Øª) */
+function dedupeChannels(list) {
+  const seen = new Set();
+  return list.filter((ch) => {
+    const key = `${ch.cat || ''}:${String(ch.uid || ch.id || '').replace(/^xt-/, '')}:${String(ch.name || '').toLowerCase()}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
 function uiCat(ch) {
   if (isBein(ch)) return 'bein';
   if (ch.cat === 'xtream') {
     const n = `${ch.name || ''} ${ch.group || ''}`.toLowerCase();
     if (/sport|foot|bein|racing|arena/i.test(n)) return 'sports';
     if (/movie|film|cinema|action|drama/i.test(n)) return 'movies';
-    if (/kid|cartoon|toon|baby/i.test(n)) return 'kids';
+    if (/kid|cartoon|toon|baby|famil|disney|nick/i.test(n)) return 'kids';
     if (/news|info|dw|euronews|africanews/i.test(n)) return 'news';
-    if (/arabic|maghreb|maroc|morocco|ar\b/i.test(n)) return 'morocco';
+    if (/arab|maghreb|maroc|morocco|mena|tunis|alge|casa|north africa/i.test(n)) return 'morocco';
     return 'foreign';
   }
   if (ch.id === 'dw-ar') return 'morocco';
@@ -345,7 +356,7 @@ function setLoading(on, msg) {
 function syncMuteButton(v) {
   const b = $('#ctrl-mute');
   if (!b) return;
-  b.textContent = v.muted ? '🔇' : '🔊';
+  b.textContent = v.muted ? 'ðŸ”‡' : 'ðŸ”Š';
   b.classList.toggle('on', !v.muted);
 }
 function ensureAudio(force = false) {
@@ -377,14 +388,14 @@ function playWhenReady(video) {
     setLoading(false);
     if ($('#stage-error') && video.readyState >= 2) $('#stage-error').hidden = true;
     ensureAudio();
-    if (video.paused) video.play().catch(() => { if ($('#ctrl-play')) $('#ctrl-play').textContent = '▶'; });
+    if (video.paused) video.play().catch(() => { if ($('#ctrl-play')) $('#ctrl-play').textContent = 'â–¶'; });
   };
   state.startHandler = { video, fn: start };
   video.addEventListener('canplay', start, { once: true });
   if (video.readyState >= 2) start();
   else {
     ensureAudio();
-    video.play().catch(() => { if ($('#ctrl-play')) $('#ctrl-play').textContent = '▶'; });
+    video.play().catch(() => { if ($('#ctrl-play')) $('#ctrl-play').textContent = 'â–¶'; });
   }
 }
 function logoNode(ch, cls = 'ch-logo') {
@@ -423,7 +434,7 @@ function channelCard(ch, compact = false) {
   card.appendChild(make('b', 'ch-name', { text: ch.name }));
   card.appendChild(make('span', 'ch-prog', { text: p ? p.title : 'Live stream' }));
   const heart = make('button', `heart${isFav(ch.id) ? ' on' : ''}`, {
-    text: '♥', nav: true, dataset: { fav: ch.id }
+    text: 'â™¥', nav: true, dataset: { fav: ch.id }
   });
   heart.type = 'button';
   heart.title = 'Add / remove from favourites';
@@ -473,15 +484,15 @@ function genreLabel(id) {
   return window.MouadMovies ? MouadMovies.genreName(id) : '';
 }
 function genreText(item, limit = 3) {
-  return ((item && item.genres) || []).slice(0, limit).map(genreLabel).filter(Boolean).join(' · ');
+  return ((item && item.genres) || []).slice(0, limit).map(genreLabel).filter(Boolean).join(' Â· ');
 }
 function mediaMetaLine(item) {
   const bits = [];
   if (item.year) bits.push(item.year);
   if (item.type === 'tv') bits.push(item.seasons ? `${item.seasons} season${item.seasons > 1 ? 's' : ''}` : 'Series');
   else if (item.runtime) bits.push(`${item.runtime} min`);
-  if (item.rating) bits.push(`★ ${item.rating}`);
-  return bits.join(' · ');
+  if (item.rating) bits.push(`â˜… ${item.rating}`);
+  return bits.join(' Â· ');
 }
 function isMediaFav(item) {
   return state.mediaFav.includes(mediaKey(item));
@@ -559,9 +570,9 @@ function mediaCard(item, opts = {}) {
   }, { once: true });
   art.appendChild(img);
 
-  if (item.rating) art.appendChild(make('span', 'media-rating', { text: `★ ${item.rating}` }));
+  if (item.rating) art.appendChild(make('span', 'media-rating', { text: `â˜… ${item.rating}` }));
   if (item.type) art.appendChild(make('span', 'media-type', { text: item.type === 'tv' ? 'SERIES' : 'FILM' }));
-  if (isMediaFav(item)) art.appendChild(make('span', 'media-saved', { text: '✓' }));
+  if (isMediaFav(item)) art.appendChild(make('span', 'media-saved', { text: 'âœ“' }));
 
   const body = make('span', 'media-body');
   body.appendChild(make('b', 'media-title', { text: item.title || 'Untitled' }));
@@ -608,20 +619,20 @@ function renderHero() {
   hero.classList.toggle('no-art', !art);
 
   if ($('#hero-kicker')) {
-    $('#hero-kicker').textContent = s.channel ? 'LIVE TV' : (s.type === 'tv' ? 'MOUAD TV · SERIES' : 'MOUAD TV · FILM');
+    $('#hero-kicker').textContent = s.channel ? 'LIVE TV' : (s.type === 'tv' ? 'MOUAD TV Â· SERIES' : 'MOUAD TV Â· FILM');
   }
   if ($('#hero-title')) $('#hero-title').textContent = s.title || 'Mouad TV';
   if ($('#hero-meta')) {
     const bits = [];
     if (s.year) bits.push(s.year);
-    if (s.rating) bits.push(`★ ${s.rating}`);
+    if (s.rating) bits.push(`â˜… ${s.rating}`);
     if (s.type === 'tv' && s.seasons) bits.push(`${s.seasons} season${s.seasons > 1 ? 's' : ''}`);
     if (!bits.length) bits.push('Premium streaming');
     if (s.channel) bits[0] = 'Always on';
-    $('#hero-meta').textContent = bits.join('  ·  ');
+    $('#hero-meta').textContent = bits.join('  Â·  ');
   }
   if ($('#hero-desc')) {
-    $('#hero-desc').textContent = s.overview || s.desc || 'Cinema, series, anime and live TV — curated for your screen.';
+    $('#hero-desc').textContent = s.overview || s.desc || 'Cinema, series, anime and live TV â€” curated for your screen.';
   }
   const dots = $('#hero-dots');
   if (dots) {
@@ -682,7 +693,7 @@ function renderHomeMatches() {
   const data = matchesFor('today');
   const list = (data && data.matches) || [];
   if (!list.length) {
-    row.appendChild(emptyState(state.matchesBusy ? 'Loading fixtures…' : 'No fixtures loaded yet.'));
+    row.appendChild(emptyState(state.matchesBusy ? 'Loading fixturesâ€¦' : 'No fixtures loaded yet.'));
     return;
   }
   list.slice(0, 10).forEach((m) => row.appendChild(matchCard(m)));
@@ -777,7 +788,7 @@ function renderMyList() {
   grid.replaceChildren();
   const list = state.favorites.map(chById).filter(Boolean);
   if ($('#mylist-channel-count')) $('#mylist-channel-count').textContent = `${list.length} channels`;
-  if (!list.length) { grid.appendChild(emptyState('No favourite channels yet. Press ♥ on any channel.')); return; }
+  if (!list.length) { grid.appendChild(emptyState('No favourite channels yet. Press â™¥ on any channel.')); return; }
   list.forEach((ch) => grid.appendChild(channelCard(ch)));
 }
 
@@ -789,7 +800,7 @@ function renderCatRail() {
   Object.entries(UI_CATS).forEach(([key, cat]) => {
     const count = key === 'all' ? allChannels().length : allChannels().filter((c) => uiCat(c) === key).length;
     const b = make('button', `rail-item${state.activeCat === key ? ' active' : ''}`, {
-      text: `${cat.icon}  ${cat.label}  · ${count}`,
+      text: `${cat.icon}  ${cat.label}  Â· ${count}`,
       nav: true,
       dataset: { cat: key }
     });
@@ -808,7 +819,7 @@ function renderChannels() {
   const list = filteredChannels();
   if ($('#channels-title')) {
     $('#channels-title').textContent = state.activeCat === 'bein'
-      ? 'beIN Sports · HD · SD · 4K'
+      ? 'beIN Sports Â· HD Â· SD Â· 4K'
       : UI_CATS[state.activeCat].label;
   }
   if ($('#channels-count')) $('#channels-count').textContent = `${list.length} channels`;
@@ -826,7 +837,7 @@ function renderChannels() {
   shown.forEach((ch) => grid.appendChild(channelCard(ch)));
   if (list.length > shown.length) {
     const more = make('button', 'more-channels', {
-      text: `Show more · ${list.length - shown.length} channels`,
+      text: `Show more Â· ${list.length - shown.length} channels`,
       nav: true
     });
     more.type = 'button';
@@ -846,7 +857,7 @@ function renderFavorites() {
   grid.replaceChildren();
   const list = state.favorites.map(chById).filter(Boolean);
   if ($('#fav-count')) $('#fav-count').textContent = `${list.length} channels`;
-  if (!list.length) { grid.appendChild(emptyState('No saved channels yet. Press ♥ on a channel.')); return; }
+  if (!list.length) { grid.appendChild(emptyState('No saved channels yet. Press â™¥ on a channel.')); return; }
   list.forEach((ch) => grid.appendChild(channelCard(ch)));
 }
 function renderRecent() {
@@ -870,7 +881,7 @@ function paintSearchResults(q) {
   const channels = q ? channelSearch(q) : [];
   if ($('#results-count')) {
     $('#results-count').textContent = q
-      ? `${media.length} titles · ${channels.length} channels`
+      ? `${media.length} titles Â· ${channels.length} channels`
       : 'Start typing to search films, series, anime or channels.';
   }
   if (q) renderMediaGrid($('#media-results'), media, 'No matching films or series.');
@@ -975,7 +986,7 @@ function loadMatches(day = state.matchesDay, force = false) {
       }
     })
     .catch(() => {
-      state.matchesError = 'Could not load fixtures — check your connection.';
+      state.matchesError = 'Could not load fixtures â€” check your connection.';
       if (state.matchesBusy === key) state.matchesBusy = '';
       if (state.view === 'matches' && state.matchesDay === key) renderMatches();
       if (state.view === 'home') renderHomeMatches();
@@ -988,10 +999,10 @@ function matchStatusLabel(m) {
   if (m.status === 'finished') return 'FULL TIME';
   if (m.status === 'soon') return 'SOON';
   if (m.status === 'not-started') return 'NOT STARTED';
-  return m.statusText || '—';
+  return m.statusText || 'â€”';
 }
 function teamName(m, i) {
-  return (m && m.teams && m.teams[i] && m.teams[i].name) || '—';
+  return (m && m.teams && m.teams[i] && m.teams[i].name) || 'â€”';
 }
 function teamArt(m, i) {
   const box = make('span', 'match-art');
@@ -1024,7 +1035,7 @@ function matchCard(m) {
 
   const mid = make('div', 'match-mid');
   if (m.status === 'finished' || m.status === 'live') {
-    const score = m.score ? `${m.score[0]} - ${m.score[1]}` : '—';
+    const score = m.score ? `${m.score[0]} - ${m.score[1]}` : 'â€”';
     mid.appendChild(make('b', 'match-score', { text: score }));
     mid.appendChild(make('span', 'match-time', { text: m.time || '' }));
   } else {
@@ -1067,8 +1078,8 @@ function updateMatchesNote(data) {
   el.textContent = state.matchesError
     ? state.matchesError
     : data
-      ? `Updated ${fmt(data.updated || Date.now())} · Fabor TV`
-      : state.matchesBusy ? 'Loading fixtures…' : '—';
+      ? `Updated ${fmt(data.updated || Date.now())} Â· Fabor TV`
+      : state.matchesBusy ? 'Loading fixturesâ€¦' : 'â€”';
 }
 function renderMatches() {
   const previous = document.activeElement;
@@ -1099,7 +1110,7 @@ function renderMatches() {
   updateMatchesNote(data);
   if (!matches.length) {
     listEl.appendChild(emptyState(state.matchesBusy
-      ? 'Loading fixtures…'
+      ? 'Loading fixturesâ€¦'
       : 'No matches scheduled for this day yet.'));
     return;
   }
@@ -1112,16 +1123,16 @@ function renderMatchDetail(m) {
     $('#md-status').textContent = matchStatusLabel(m);
     $('#md-status').className = `match-status ${m.status}`;
   }
-  if ($('#md-title')) $('#md-title').textContent = `${teamName(m, 0)} × ${teamName(m, 1)}`;
+  if ($('#md-title')) $('#md-title').textContent = `${teamName(m, 0)} Ã— ${teamName(m, 1)}`;
   if ($('#md-score')) {
     $('#md-score').textContent = (m.status === 'finished' || m.status === 'live')
-      ? (m.score ? `${m.score[0]} - ${m.score[1]}` : '—')
+      ? (m.score ? `${m.score[0]} - ${m.score[1]}` : 'â€”')
       : (m.time || '--:--');
   }
   if ($('#md-meta')) {
     const parts = [MATCH_DAY_LABEL[state.matchesDay] || '', m.time || '', matchStatusLabel(m)];
     if (m.tour) parts.push(m.tour);
-    $('#md-meta').textContent = parts.filter(Boolean).join(' · ');
+    $('#md-meta').textContent = parts.filter(Boolean).join(' Â· ');
   }
   const watch = $('#md-watch');
   if (watch) {
@@ -1132,7 +1143,7 @@ function renderMatchDetail(m) {
   if (hint) {
     hint.textContent = m.link
       ? 'Watch the match or choose a verified beIN channel:'
-      : 'No stream linked yet — choose a verified beIN channel:';
+      : 'No stream linked yet â€” choose a verified beIN channel:';
   }
   const chips = $('#md-channels');
   if (chips && !chips.children.length) beinChips(chips, 8, true);
@@ -1193,9 +1204,9 @@ function openMedia(item, skipDetail = false) {
     if (item.year) bits.push(item.year);
     if (item.seasons) bits.push(`${item.seasons} season${item.seasons > 1 ? 's' : ''}`);
     if (item.runtime) bits.push(`${item.runtime} min`);
-    if (item.rating) bits.push(`★ ${item.rating}`);
+    if (item.rating) bits.push(`â˜… ${item.rating}`);
     if (item.votes) bits.push(`${Intl.NumberFormat('en', { notation: 'compact' }).format(item.votes)} votes`);
-    $('#mv-meta').textContent = bits.join('  ·  ');
+    $('#mv-meta').textContent = bits.join('  Â·  ');
   }
   const genres = $('#mv-genres');
   if (genres) {
@@ -1298,7 +1309,7 @@ function setStreamQuality(label, codec) {
   const text = String(label || '').trim();
   badge.hidden = !text;
   badge.textContent = text;
-  badge.title = text ? `${text}${codec ? ` · ${codec}` : ''} stream` : '';
+  badge.title = text ? `${text}${codec ? ` Â· ${codec}` : ''} stream` : '';
   badge.classList.toggle('is-4k', /4k|2160/i.test(text));
 }
 
@@ -1566,7 +1577,7 @@ function loadStreamSubCues(index) {
     })
     .catch((err) => {
       track.pending = null;
-      if (!track.failed) toast('Subtitle could not load — try another language.');
+      if (!track.failed) toast('Subtitle could not load â€” try another language.');
       track.failed = true;
       throw err;
     });
@@ -1623,7 +1634,7 @@ function installStreamSubs(subs) {
   const btn = $('#stream-cc');
   if (btn) btn.hidden = false;
   const ar = streamSubTracks.findIndex((t) => /^(ar|ara|arabic)/i.test(t.lang)
-    || /(arabic|arabe|عربي|العربية)/i.test(t.label));
+    || /(arabic|arabe|Ø¹Ø±Ø¨ÙŠ|Ø§Ù„Ø¹Ø±Ø¨ÙŠØ©)/i.test(t.label));
   if (ar >= 0) {
     streamSubActive = ar;
     applyStreamSubtitle();
@@ -1739,7 +1750,7 @@ function setStreamFrame(url, note) {
   stopStreamHls();
   clearTimeout(streamTimer);
   frame.hidden = true;
-  setStreamLoading(true, 'Loading player…');
+  setStreamLoading(true, 'Loading playerâ€¦');
   frame.onload = () => {
     if (overlay.hidden) return;
     clearTimeout(streamTimer);
@@ -1773,7 +1784,7 @@ function playStreamHls(url, note, subs, onFail) {
   if (note && $('#stream-note')) $('#stream-note').textContent = note;
   video.hidden = false;
   video.crossOrigin = 'anonymous';
-  setStreamLoading(true, 'Connecting to the stream…');
+  setStreamLoading(true, 'Connecting to the streamâ€¦');
 
   let finished = false;
   const fail = (msg) => {
@@ -1817,22 +1828,22 @@ function playStreamHls(url, note, subs, onFail) {
       /* A codec mismatch can never be recovered in-place: the whole level is
          unplayable. Hand it to the caller so it can pick another source. */
       if (/codec|incompatible|hev1|hvc1/i.test(detail)) {
-        fatal(d, 'Switching to a compatible stream…');
+        fatal(d, 'Switching to a compatible streamâ€¦');
         return;
       }
       if (d.type === Hls.ErrorTypes.NETWORK_ERROR && retries < (state.streamItem && /manifest/i.test(detail) ? 0 : 3)) {
         retries += 1;
-        setStreamLoading(true, 'Reconnecting…');
+        setStreamLoading(true, 'Reconnectingâ€¦');
         hls.startLoad();
         return;
       }
       if (d.type === Hls.ErrorTypes.MEDIA_ERROR && retries < 2) {
         retries += 1;
-        setStreamLoading(true, 'Recovering stream…');
+        setStreamLoading(true, 'Recovering streamâ€¦');
         hls.recoverMediaError();
         return;
       }
-      fatal(d, 'Stream unavailable — trying another source…');
+      fatal(d, 'Stream unavailable â€” trying another sourceâ€¦');
     });
     video.addEventListener('loadedmetadata', () => { setStreamLoading(false); installStreamSubs(subs); syncStreamCcButton(); }, { once: true });
     return;
@@ -1889,7 +1900,7 @@ function openStream(opts) {
     frame.hidden = true;
     frame.onload = null;
     frame.src = 'about:blank';
-    setStreamLoading(true, opts.loadingText || 'Connecting…');
+    setStreamLoading(true, opts.loadingText || 'Connectingâ€¦');
   }
   requestAnimationFrame(() => $('#stream-close')?.focus({ preventScroll: true }));
 }
@@ -1911,7 +1922,7 @@ function closeStream() {
     frame.hidden = true;
     frame.src = 'about:blank';
   }
-  setStreamLoading(true, 'Loading player…');
+  setStreamLoading(true, 'Loading playerâ€¦');
   setStreamQuality('', '');
   state.streamItem = null;
   const back = state.streamReturnFocus;
@@ -1930,7 +1941,7 @@ function nextFilmSource(tried) {
   return null;
 }
 
-/* Abort a film request instead of leaving the player on "Connecting…" forever
+/* Abort a film request instead of leaving the player on "Connectingâ€¦" forever
    when the resolver stalls. */
 function filmAbort(ms) {
   const controller = new AbortController();
@@ -1940,6 +1951,13 @@ function filmAbort(ms) {
 
 function filmRelayBase() {
   try {
+    const params = new URLSearchParams(location.search);
+    const fromQuery = String(params.get('relay') || params.get('film_relay') || '').trim();
+    if (/^https?:\/\/[^\s]+$/i.test(fromQuery)) {
+      const clean = fromQuery.replace(/\/+$/, '');
+      localStorage.setItem('touili_film_relay', clean);
+      return clean;
+    }
     const raw = localStorage.getItem('touili_film_relay') || '';
     return /^https?:\/\//i.test(raw) ? raw.replace(/\/+$/, '') : '';
   } catch (e) { return ''; }
@@ -1996,10 +2014,48 @@ function localFilmResolve(item, season, episode, source, apiBase) {
 function filmResolveJson(item, season, episode, attempt, source) {
   if (window.TOUILI_APP) return localFilmResolve(item, season, episode, source);
   const worker = () => fetch(filmEndpoint(item, season, episode, attempt > 0, source), { cache: 'no-store', signal: filmAbort(18000) })
-    .then((res) => res.json());
-  const relay = filmRelayBase();
-  if (relay) return localFilmResolve(item, season, episode, source, relay).catch(worker);
-  return worker();
+    .then(async (res) => {
+      let json = null;
+      try { json = await res.json(); } catch (e) { json = null; }
+      const limited = res.status === 429 || (json && (json.rateLimited || /too many|rate/i.test(String(json.error || ''))));
+      if (limited) {
+        const err = new Error('too many requests');
+        err.status = 429;
+        err.source = source;
+        throw err;
+      }
+      if (!res.ok) {
+        const err = new Error((json && json.error) ? String(json.error) : ('server ' + res.status));
+        err.status = res.status;
+        err.source = source;
+        throw err;
+      }
+      return json;
+    });
+  const localHost = /^(localhost|127\.0\.0\.1|0\.0\.0\.0)$/i.test(location.hostname) || location.protocol === 'file:';
+  const sameOrigin = (location.protocol === 'http:' || location.protocol === 'https:') ? location.origin : '';
+  const relays = [];
+  const configured = filmRelayBase();
+  if (configured) relays.push(configured);
+  // Local relay (film-relay/app.js) — fixes site playback when Cloudflare egress is rate-limited.
+  if (localHost) ['http://127.0.0.1:8787', 'http://localhost:8787'].forEach((u) => { if (relays.indexOf(u) < 0) relays.push(u); });
+  // Same-origin relay (public tunnel / self-hosted server that exposes /vp).
+  if (sameOrigin && relays.indexOf(sameOrigin) < 0) relays.push(sameOrigin);
+  // Public relay fallback (kept for deployed public site). Can be overridden by ?relay=...
+  ['https://converted-sweet-exam-feb.trycloudflare.com'].forEach((u) => { if (relays.indexOf(u) < 0) relays.push(u); });
+  const tryRelays = (i) => {
+    if (i >= relays.length) return worker();
+    return localFilmResolve(item, season, episode, source, relays[i]).catch((err) => {
+      if (err && err.status === 429) return tryRelays(i + 1).catch(() => { throw err; });
+      return tryRelays(i + 1).catch(() => worker());
+    });
+  };
+  // Prefer relay first on normal site loads. Vidprime frequently rate-limits Cloudflare Worker egress.
+  if (configured || localHost || sameOrigin) return tryRelays(0).catch(() => worker());
+  return worker().catch((err) => {
+    if (err && (err.status === 429 || /too many|rate|blocked/i.test(String(err.message || '')))) return tryRelays(0);
+    throw err;
+  });
 }
 
 function loadFilmStream(item, season, episode, attempt, source, tried) {
@@ -2024,14 +2080,15 @@ function loadFilmStream(item, season, episode, attempt, source, tried) {
   const retry = (err, codecFail) => {
     const overlay = $('#stream-overlay');
     if (!overlay || overlay.hidden || state.streamItem !== item) return;
+    if (err && err.status === 429) { unavailable(err); return; }
     const next = nextFilmSource(tried);
     if (!next || attempt >= FILM_SOURCE_ORDER.length) { unavailable(err); return; }
     tried.push(next);
-    setStreamLoading(true, codecFail ? 'Loading a compatible stream…' : 'Trying another source…');
+    setStreamLoading(true, codecFail ? 'Loading a compatible streamâ€¦' : 'Trying another sourceâ€¦');
     setTimeout(() => loadFilmStream(item, season, episode, attempt + 1, next, tried), codecFail ? 250 : 700);
   };
 
-  if (!attempt) setStreamLoading(true, 'Finding a stream…');
+  if (!attempt) setStreamLoading(true, 'Finding a streamâ€¦');
   setStreamFailed(false);
   filmResolveJson(item, season, episode, attempt, source)
     .then((json) => {
@@ -2049,8 +2106,8 @@ function loadFilmStream(item, season, episode, attempt, source, tried) {
       setStreamQuality(qLabel, String(json.codec || '').trim());
       const qNote = qLabel ? ` in ${qLabel}${json.codec ? ` ${json.codec}` : ''}` : '';
       const note = item.type === 'tv'
-        ? `Season ${season} · Episode ${episode} — streaming ad-free${qNote}${hasSubs ? ' · subtitles available' : ''}.`
-        : `Streaming ad-free${qNote}${hasSubs ? ' · subtitles available' : ''}.`;
+        ? `Season ${season} Â· Episode ${episode} â€” streaming ad-free${qNote}${hasSubs ? ' Â· subtitles available' : ''}.`
+        : `Streaming ad-free${qNote}${hasSubs ? ' Â· subtitles available' : ''}.`;
       playStreamHls(json.hls, note, json.subs, (info) => {
         const detail = String((info && (info.details || (info.error && info.error.message))) || '');
         retry(null, /codec|incompatible|hev1|hvc1/i.test(detail));
@@ -2072,9 +2129,9 @@ function playMedia(item) {
     title: item.title || 'Now playing',
     kicker: item.type === 'tv' ? 'SERIES' : 'FILM',
     note: item.type === 'tv'
-      ? 'Season 1 · Episode 1 — loading the player…'
-      : 'Starting the film…',
-    loadingText: 'Connecting to the player…'
+      ? 'Season 1 Â· Episode 1 â€” loading the playerâ€¦'
+      : 'Starting the filmâ€¦',
+    loadingText: 'Connecting to the playerâ€¦'
   });
   loadFilmStream(item, 1, 1);
 }
@@ -2094,8 +2151,8 @@ function goStreamEpisode() {
     frame.hidden = true;
     frame.src = 'about:blank';
   }
-  if ($('#stream-note')) $('#stream-note').textContent = `Season ${season} · Episode ${episode} — loading…`;
-  setStreamLoading(true, `Loading S${season}E${episode}…`);
+  if ($('#stream-note')) $('#stream-note').textContent = `Season ${season} Â· Episode ${episode} â€” loadingâ€¦`;
+  setStreamLoading(true, `Loading S${season}E${episode}â€¦`);
   loadFilmStream(item, season, episode);
 }
 
@@ -2105,24 +2162,24 @@ function retryFilmStream() {
   const season = Math.max(1, parseInt(($('#stream-season') || {}).value, 10) || 1);
   const episode = Math.max(1, parseInt(($('#stream-episode') || {}).value, 10) || 1);
   setStreamFailed(false);
-  setStreamLoading(true, 'Finding a stream…');
+  setStreamLoading(true, 'Finding a streamâ€¦');
   loadFilmStream(item, season, episode, 0, null, []);
 }
 
 function playMatch(m) {
   if (!m) return;
-  const title = `${teamName(m, 0)} × ${teamName(m, 1)}`;
+  const title = `${teamName(m, 0)} Ã— ${teamName(m, 1)}`;
   const link = m.link || '';
   if (!link) {
-    toast('No stream is linked to this match yet — choose a beIN channel.');
+    toast('No stream is linked to this match yet â€” choose a beIN channel.');
     openBeinChannels();
     return;
   }
   openStream({
     title,
     kicker: m.status === 'live' ? 'LIVE MATCH' : 'MATCH',
-    note: 'Connecting to the live stream…',
-    loadingText: 'Connecting to live stream…'
+    note: 'Connecting to the live streamâ€¦',
+    loadingText: 'Connecting to live streamâ€¦'
   });
   fetch(streamEndpoint(link), { cache: 'no-store' })
     .then((res) => res.json())
@@ -2131,17 +2188,17 @@ function playMatch(m) {
       const overlay = $('#stream-overlay');
       if (!overlay || overlay.hidden) return;
       if (json.hls) {
-        playStreamHls(json.hls, 'Live match — ad-free stream.');
+        playStreamHls(json.hls, 'Live match â€” ad-free stream.');
       } else {
-        setStreamFrame(json.play, 'Live match player — press play if needed.');
+        setStreamFrame(json.play, 'Live match player â€” press play if needed.');
       }
     })
     .catch(() => {
       const overlay = $('#stream-overlay');
       if (!overlay || overlay.hidden) return;
       setStreamLoading(true, 'This stream is unavailable right now. Try a beIN channel.');
-      if ($('#stream-note')) $('#stream-note').textContent = 'Stream unavailable — use a beIN channel instead.';
-      toast('Live player unavailable — choose a beIN channel.');
+      if ($('#stream-note')) $('#stream-note').textContent = 'Stream unavailable â€” use a beIN channel instead.';
+      toast('Live player unavailable â€” choose a beIN channel.');
     });
 }
 
@@ -2166,7 +2223,7 @@ function bindSettings() {
     const val = e.target.value;
     saveSettings({ filmQuality: val });
     toast(val === '4k'
-      ? (hevcPlayable() ? '4K enabled — HEVC 2160p' : '4K enabled — falls back to 1080p if unsupported')
+      ? (hevcPlayable() ? '4K enabled â€” HEVC 2160p' : '4K enabled â€” falls back to 1080p if unsupported')
       : 'Film quality saved');
     if (state.streamItem) {
       const item = state.streamItem;
@@ -2228,7 +2285,7 @@ function attachHls(video, url, errorBox) {
   if (window.Hls && Hls.isSupported()) {
     const hls = new Hls(hlsOptions());
     let retries = 0;
-    setLoading(true, 'Loading stream…');
+    setLoading(true, 'Loading streamâ€¦');
     hls.loadSource(url);
     hls.attachMedia(video);
     hls.on(Hls.Events.MANIFEST_PARSED, (_e, data) => {
@@ -2250,22 +2307,22 @@ function attachHls(video, url, errorBox) {
       if (!d.fatal) return;
       const status = d.response && d.response.status;
       if (status && [403, 404, 451, 456, 458].indexOf(status) >= 0) {
-        fail(`Channel unavailable (${status}) — the provider line is offline`);
+        fail(`Channel unavailable (${status}) â€” the provider line is offline`);
         return;
       }
       if (status && [502, 520].indexOf(status) >= 0) {
         if (retries < (app ? 2 : 0)) {
           retries += 1;
-          setLoading(true, 'Reconnecting…');
+          setLoading(true, 'Reconnectingâ€¦');
           hls.startLoad();
           playWhenReady(video);
-        } else fail(`Channel unavailable (${status}) — switching to a working stream`);
+        } else fail(`Channel unavailable (${status}) â€” switching to a working stream`);
         return;
       }
       if (d.details === 'bufferAppendError') {
         if (retries < (app ? 6 : 4)) {
           retries += 1;
-          setLoading(true, 'Recovering stream…');
+          setLoading(true, 'Recovering streamâ€¦');
           if (typeof hls.flushBuffer === 'function') hls.flushBuffer();
           hls.startLoad();
           playWhenReady(video);
@@ -2274,12 +2331,12 @@ function attachHls(video, url, errorBox) {
       }
       if (d.type === Hls.ErrorTypes.NETWORK_ERROR && retries < (app ? 5 : 3)) {
         retries += 1;
-        setLoading(true, 'Reconnecting…');
+        setLoading(true, 'Reconnectingâ€¦');
         hls.startLoad();
         playWhenReady(video);
       } else if (d.type === Hls.ErrorTypes.MEDIA_ERROR && retries < (app ? 4 : 3)) {
         retries += 1;
-        setLoading(true, 'Recovering stream…');
+        setLoading(true, 'Recovering streamâ€¦');
         hls.recoverMediaError();
         playWhenReady(video);
       } else fail(`Could not play this stream: ${d.details || 'network error'}`);
@@ -2334,27 +2391,27 @@ function tune(id, silent = false, isFallback = false) {
 
   if ($('#player-logo')) $('#player-logo').textContent = ch.logo;
   if ($('#player-channel')) $('#player-channel').textContent = ch.name;
-  if ($('#player-program')) $('#player-program').textContent = p ? `${p.title} · ${fmt(p.start)}–${fmt(p.end)}` : 'Live stream';
+  if ($('#player-program')) $('#player-program').textContent = p ? `${p.title} Â· ${fmt(p.start)}â€“${fmt(p.end)}` : 'Live stream';
   if ($('#stage-error')) $('#stage-error').hidden = true;
 
   const video = $('#player-video');
   if (video) {
     state.userMuted = false;
     ensureAudio(true);
-    if ($('#ctrl-play')) $('#ctrl-play').textContent = '⏸';
+    if ($('#ctrl-play')) $('#ctrl-play').textContent = 'â¸';
     const src = streamFor(id);
     const url = appSafeUrl(ch, workingUrlFor(ch) || (src && src.url));
     if (url && url !== (src && src.url) && !isFallback) toast('Switched to a working backup stream');
     const probe = ch.embedded ? Promise.resolve(false) : prepareStream(url || '');
     probe.then((raw) => {
       if (state.current !== id) return;
-      setLoading(true, raw ? 'Starting stream…' : 'Loading stream…');
+      setLoading(true, raw ? 'Starting streamâ€¦' : 'Loading streamâ€¦');
       if (raw && url) {
         video.src = url;
         video.addEventListener('loadedmetadata', () => ensureAudio(), { once: true });
         video.addEventListener('error', () => {
           if (state.current === id && (state.fallbackCount || 0) < 3) {
-            fallbackToWorking('This channel is offline — switching to a working stream');
+            fallbackToWorking('This channel is offline â€” switching to a working stream');
           }
         }, { once: true });
       } else {
@@ -2375,11 +2432,11 @@ function togglePlay() {
   if (!v) return;
   if (!state.current || !streamFor(state.current)) { toast('Choose a channel first'); return; }
   if (v.paused) {
-    setLoading(true, 'Loading stream…');
+    setLoading(true, 'Loading streamâ€¦');
     ensureAudio();
     v.play().catch(() => { setLoading(false); toast('Could not start playback'); });
   } else v.pause();
-  if ($('#ctrl-play')) $('#ctrl-play').textContent = v.paused ? '▶' : '⏸';
+  if ($('#ctrl-play')) $('#ctrl-play').textContent = v.paused ? 'â–¶' : 'â¸';
 }
 function toggleMute() {
   const v = $('#player-video');
@@ -2414,7 +2471,7 @@ function setStageMode(mode) {
   document.body.classList.toggle('stage-split', !full);
   const btn = $('#ctrl-full');
   if (btn) {
-    btn.textContent = full ? '⤡' : '⛶';
+    btn.textContent = full ? 'â¤¡' : 'â›¶';
     btn.title = full ? 'Exit full screen (OK)' : 'Full screen';
   }
   const hint = $('#stage-hint');
@@ -2467,7 +2524,7 @@ function renderQueue() {
     b.appendChild(logoNode(ch));
     const body = make('div');
     body.appendChild(make('b', null, { text: ch.name }));
-    body.appendChild(make('small', null, { text: `${beinQuality(ch)} · Live stream` }));
+    body.appendChild(make('small', null, { text: `${beinQuality(ch)} Â· Live stream` }));
     b.appendChild(body);
     b.appendChild(make('span', 'q-badge', { text: beinQuality(ch) }));
     b.classList.toggle('active', state.current === ch.id);
@@ -2763,7 +2820,7 @@ function init() {
   }));
   $('#player-video')?.addEventListener('click', () => { if (state.stageMode === 'full') setStageMode('split'); });
   $('#stage-hint')?.addEventListener('click', () => setStageMode('split'));
-  $('#player-video')?.addEventListener('play', () => { ensureAudio(); if ($('#ctrl-play')) $('#ctrl-play').textContent = '⏸'; });
+  $('#player-video')?.addEventListener('play', () => { ensureAudio(); if ($('#ctrl-play')) $('#ctrl-play').textContent = 'â¸'; });
   $('#player-video')?.addEventListener('playing', () => {
     ensureAudio();
     setLoading(false);
@@ -2776,13 +2833,13 @@ function init() {
   });
   $('#player-video')?.addEventListener('loadedmetadata', () => ensureAudio());
   document.addEventListener('visibilitychange', () => { if (!document.hidden) ensureAudio(); });
-  $('#player-video')?.addEventListener('waiting', () => setLoading(true, 'Loading stream…'));
-  $('#player-video')?.addEventListener('pause', () => { if ($('#ctrl-play')) $('#ctrl-play').textContent = '▶'; });
+  $('#player-video')?.addEventListener('waiting', () => setLoading(true, 'Loading streamâ€¦'));
+  $('#player-video')?.addEventListener('pause', () => { if ($('#ctrl-play')) $('#ctrl-play').textContent = 'â–¶'; });
   $('#player-video')?.addEventListener('error', () => {
     const v = $('#player-video');
     if (!v || (!v.getAttribute('src') && !v.currentSrc)) return;
     setLoading(false);
-    showStageError('Could not play this stream · try another channel.');
+    showStageError('Could not play this stream Â· try another channel.');
   });
 
   document.addEventListener('click', onDocumentClick);
@@ -2795,7 +2852,7 @@ function init() {
   stopPlayback();
   state.userMuted = false;
   ensureAudio(true);
-  if ($('#ctrl-play')) $('#ctrl-play').textContent = '▶';
+  if ($('#ctrl-play')) $('#ctrl-play').textContent = 'â–¶';
   if ($('#stage-error')) $('#stage-error').hidden = true;
   showView('home');
   setTimeout(() => loadMatches('today'), 2200);
@@ -2814,3 +2871,4 @@ function init() {
 }
 
 document.addEventListener('DOMContentLoaded', init);
+
