@@ -2041,8 +2041,7 @@ function filmResolveJson(item, season, episode, attempt, source) {
   if (localHost) ['http://127.0.0.1:8787', 'http://localhost:8787'].forEach((u) => { if (relays.indexOf(u) < 0) relays.push(u); });
   // Same-origin relay (public tunnel / self-hosted server that exposes /vp).
   if (sameOrigin && relays.indexOf(sameOrigin) < 0) relays.push(sameOrigin);
-  // Public relay fallback (kept for deployed public site). Can be overridden by ?relay=...
-  ['https://converted-sweet-exam-feb.trycloudflare.com'].forEach((u) => { if (relays.indexOf(u) < 0) relays.push(u); });
+  // Public relay fallback can be passed via ?relay=https://... (stored in localStorage).
   const tryRelays = (i) => {
     if (i >= relays.length) return worker();
     return localFilmResolve(item, season, episode, source, relays[i]).catch((err) => {
