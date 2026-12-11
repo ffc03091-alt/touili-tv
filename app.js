@@ -42,6 +42,7 @@ const state = {
   searchTimer: null,
   mediaSel: null,
   streamHls: null,
+  streamDash: null,
   streamItem: null,
   streamReturnFocus: null
 };
@@ -1728,6 +1729,11 @@ function setupStreamSubs(item, season, episode) {
 }
 
 function stopStreamHls() {
+  if (state.streamDash) {
+    try { state.streamDash.reset(); } catch (e) { /* ignored */ }
+    try { state.streamDash.destroy(); } catch (e) { /* ignored */ }
+    state.streamDash = null;
+  }
   if (state.streamHls) {
     try { state.streamHls.destroy(); } catch (e) { /* ignored */ }
     state.streamHls = null;
@@ -1764,6 +1770,70 @@ function setStreamFrame(url, note) {
     frame.hidden = false;
     setStreamLoading(false);
   }, 8000);
+}
+
+/* DASH playback for CDN assets that only ship an MPD (mostly HEVC). The
+   manifest, signed cookie and segments are replayed by the Worker, so the
+   browser never talks to the CDN directly and no ad script is involved. */
+function playStreamDash(url, note, subs, onFail) {
+  const overlay = $('#stream-overlay');
+  const video = streamVideo();
+  if (!overlay || !video || !url) return;
+  clearTimeout(streamTimer);
+  stopStreamHls();
+  const frame = $('#stream-iframe');
+  if (frame) {
+    frame.onload = null;
+    frame.hidden = true;
+    frame.src = 'about:blank';
+  }
+  overlay.dataset.url = url;
+  if (note && $('#stream-note')) $('#stream-note').textContent = note;
+  video.hidden = false;
+  video.crossOrigin = 'anonymous';
+  setStreamLoading(true, 'Connecting to the streamâ€¦');
+
+  let finished = false;
+  const fail = (msg) => setStreamLoading(true, msg || 'Stream unavailable.');
+  const fatal = (info, msg) => {
+    if (finished) return;
+    finished = true;
+    fail(msg || 'Stream unavailable.');
+    if (onFail) { try { onFail(info || {}); } catch (e) { /* ignored */ } }
+  };
+  const ready = () => {
+    setStreamLoading(false);
+    try { video.play().catch(() => { /* user can press play */ }); } catch (e) { /* ignored */ }
+  };
+
+  if (!window.dashjs || !dashjs.MediaPlayer) {
+    fatal(null, 'Player not supported in this browser.');
+    return;
+  }
+  const player = dashjs.MediaPlayer().create();
+  state.streamDash = player;
+  const onError = (event) => {
+    const detail = String((event && event.error && (event.error.message || event.error.code)) || '')
+      + ' ' + String((event && event.event && event.event.id) || '');
+    if (/codec|incompatible|hev1|hvc1|not supported|MEDIA_ERR_SRC_NOT_SUPPORTED/i.test(detail)) {
+      fatal(event, 'Switching to a compatible streamâ€¦');
+      return;
+    }
+    fatal(event, 'Stream unavailable â€” trying another sourceâ€¦');
+  };
+  try { player.on(dashjs.MediaPlayer.events.ERROR, onError); } catch (e) { /* ignored */ }
+  try { player.on(dashjs.MediaPlayer.events.PLAYBACK_ERROR, onError); } catch (e) { /* ignored */ }
+  video.addEventListener('loadedmetadata', () => {
+    ready();
+    installStreamSubs(subs);
+    syncStreamCcButton();
+  }, { once: true });
+  player.initialize(video, url, true);
+  setTimeout(() => {
+    if (finished || !overlay || overlay.hidden) return;
+    if (video.readyState === 0) fatal(null, 'Stream unavailable â€” trying another sourceâ€¦');
+    else { ready(); installStreamSubs(subs); syncStreamCcButton(); }
+  }, 25000);
 }
 
 /* Native playback through hls.js, so films and matches never load a third
@@ -2040,7 +2110,9 @@ function filmResolveJson(item, season, episode, attempt, source) {
   // Local relay (film-relay/app.js) — fixes site playback when Cloudflare egress is rate-limited.
   if (localHost) ['http://127.0.0.1:8787', 'http://localhost:8787'].forEach((u) => { if (relays.indexOf(u) < 0) relays.push(u); });
   // Same-origin relay (public tunnel / self-hosted server that exposes /vp).
-  if (sameOrigin && relays.indexOf(sameOrigin) < 0) relays.push(sameOrigin);
+  // Workers/Pages hosts only serve static assets, so skip the pointless 404.
+  const staticHost = /\.(workers\.dev|pages\.dev|github\.io)$/i.test(location.hostname);
+  if (sameOrigin && !staticHost && relays.indexOf(sameOrigin) < 0) relays.push(sameOrigin);
   // Public relay fallback can be passed via ?relay=https://... (stored in localStorage).
   const tryRelays = (i) => {
     if (i >= relays.length) return worker();
@@ -2093,7 +2165,7 @@ function loadFilmStream(item, season, episode, attempt, source, tried) {
     .then((json) => {
       const overlay = $('#stream-overlay');
       if (!overlay || overlay.hidden || state.streamItem !== item) return;
-      if (!json || !json.ok || !json.hls) {
+      if (!json || !json.ok || (!json.hls && !json.dash)) {
         const err = new Error(String((json && json.error) || 'No stream'));
         if (/429|too many/i.test(err.message)) err.status = 429;
         throw err;
@@ -2107,10 +2179,12 @@ function loadFilmStream(item, season, episode, attempt, source, tried) {
       const note = item.type === 'tv'
         ? `Season ${season} Â· Episode ${episode} â€” streaming ad-free${qNote}${hasSubs ? ' Â· subtitles available' : ''}.`
         : `Streaming ad-free${qNote}${hasSubs ? ' Â· subtitles available' : ''}.`;
-      playStreamHls(json.hls, note, json.subs, (info) => {
+      const onFail = (info) => {
         const detail = String((info && (info.details || (info.error && info.error.message))) || '');
         retry(null, /codec|incompatible|hev1|hvc1/i.test(detail));
-      });
+      };
+      if (json.dash) playStreamDash(json.dash, note, json.subs, onFail);
+      else playStreamHls(json.hls, note, json.subs, onFail);
     })
     .catch((err) => {
       if (err && err.source && tried.indexOf(err.source) < 0) tried.push(err.source);
